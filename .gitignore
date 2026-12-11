@@ -3,3 +3,5 @@ local/
 *.xlsx
 *.xlsm
 *.csv
+js/demo-dados.js
+seed.sql

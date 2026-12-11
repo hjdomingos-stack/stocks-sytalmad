@@ -4,256 +4,207 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#14532d">
-<title>SYTALMAD – Picagem de Stocks</title>
-<style>
-:root{
-  --bg:#f3f4f1; --card:#fff; --ink:#1b1f1d; --muted:#5f6763; --line:#d9ddd8;
-  --entrada:#15803d; --entrada-soft:#dcfce7;
-  --saida:#c2410c;  --saida-soft:#ffedd5;
-  --erro:#b91c1c; --aviso:#a16207;
-  --accent:var(--entrada); --accent-soft:var(--entrada-soft);
-  --r:14px;
-}
-body[data-modo="SAIDA"]{ --accent:var(--saida); --accent-soft:var(--saida-soft); }
-*{box-sizing:border-box}
-html,body{margin:0;height:100%}
-body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);
-  touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;display:flex;flex-direction:column}
-button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-input,select{font:inherit;color:inherit}
-.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-
-/* ---------- topo ---------- */
-header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--accent);color:#fff;transition:background .2s}
-.brand{font-weight:800;letter-spacing:.04em;font-size:18px;white-space:nowrap}
-.brand small{display:block;font-weight:500;font-size:11px;opacity:.8;letter-spacing:0}
-.modo{display:flex;background:rgba(0,0,0,.18);border-radius:12px;padding:4px;gap:4px;margin-left:auto}
-.modo button{padding:10px 22px;border-radius:9px;font-weight:800;font-size:18px;color:#fff;opacity:.75}
-.modo button.on{background:#fff;color:var(--accent);opacity:1}
-nav{display:flex;gap:4px}
-nav button{padding:10px 14px;border-radius:10px;color:#fff;font-weight:600;opacity:.85;position:relative}
-nav button.on{background:rgba(255,255,255,.22);opacity:1}
-.badge{position:absolute;top:2px;right:2px;background:#fff;color:var(--accent);font-size:11px;font-weight:800;border-radius:9px;padding:1px 6px}
-
-main{flex:1;overflow:auto;padding:14px}
-.vista{display:none}.vista.on{display:block}
-
-/* ---------- contexto ---------- */
-.ctx{display:grid;grid-template-columns:170px 1fr auto;gap:10px;margin-bottom:12px}
-.campo{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:6px 12px}
-.campo label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.campo input{border:0;outline:0;width:100%;font-size:18px;font-weight:600;padding:2px 0;background:transparent;user-select:text}
-.seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:4px}
-.seg button{padding:8px 14px;border-radius:10px;font-weight:700;color:var(--muted)}
-.seg button.on{background:var(--accent-soft);color:var(--accent)}
-
-/* ---------- picagem ---------- */
-.picar{display:grid;grid-template-columns:1fr 340px;gap:12px}
-.cartao{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;position:relative}
-.vazio{min-height:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--muted)}
-.vazio .ico{font-size:64px;line-height:1;margin-bottom:10px;animation:pulse 1.8s infinite}
-@keyframes pulse{50%{opacity:.35}}
-.vazio b{color:var(--ink);font-size:22px}
-.buf{margin-top:14px;min-height:34px;font-size:24px;font-weight:700;color:var(--accent)}
-.art-cod{font-size:30px;font-weight:800;color:var(--accent);word-break:break-all}
-.art-desc{font-size:20px;font-weight:600;margin:4px 0 10px}
-.art-meta{color:var(--muted);font-size:14px;display:flex;gap:16px;flex-wrap:wrap}
-.stockbox{display:flex;align-items:center;gap:18px;margin-top:18px;padding:14px;border-radius:12px;background:var(--bg)}
-.stockbox .n{font-size:30px;font-weight:800}
-.stockbox .l{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}
-.stockbox .seta{font-size:26px;color:var(--muted)}
-.qtd{margin-left:auto;text-align:right}
-.qtd .n{font-size:54px;color:var(--accent);line-height:1}
-.alerta{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fef3c7;color:var(--aviso);font-weight:600}
-.fechar{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:10px;font-size:22px;color:var(--muted)}
-.fechar:active{background:var(--bg)}
-
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.pad button{height:64px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:26px;font-weight:700}
-.pad button:active{background:var(--accent-soft)}
-.pad .rap{height:46px;font-size:18px;color:var(--accent)}
-.pad .ok{grid-column:1/-1;height:76px;background:var(--accent);color:#fff;border:0;font-size:24px;font-weight:800;letter-spacing:.03em}
-.pad .ok:disabled{opacity:.35}
-.pad .ok:active{filter:brightness(.9)}
-.acoes{display:flex;gap:8px;margin-top:8px}
-.acoes button{flex:1;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:600}
-
-.ultimos{margin-top:12px}
-.ultimos h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px 4px}
-.linha{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:6px}
-.linha .t{font-size:11px;font-weight:800;padding:3px 8px;border-radius:6px;color:#fff}
-.t.ENTRADA{background:var(--entrada)}.t.SAIDA{background:var(--saida)}
-.linha .c{font-weight:700;min-width:130px}
-.linha .d{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.linha .q{font-weight:800;font-size:18px}
-.linha button{padding:6px 10px;border-radius:8px;color:var(--muted)}
-
-/* ---------- tabelas / outras vistas ---------- */
-.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.btn{padding:11px 16px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:600}
-.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.ent{background:var(--entrada);border-color:var(--entrada);color:#fff}
-.btn.sai{background:var(--saida);border-color:var(--saida);color:#fff}
-.btn:disabled{opacity:.4}
-.chip{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px}
-.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}
-th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
-th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:#fafaf9}
-td.n{text-align:right;font-weight:700}
-tr.lancado td{color:var(--muted)}
-.input{padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);min-width:240px;user-select:text}
-.info{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
-.info h2{margin:0 0 6px;font-size:18px}
-.info p{margin:6px 0;color:var(--muted)}
-.vazio-tab{padding:40px;text-align:center;color:var(--muted)}
-
-/* etiquetas (pré-visualização) */
-.etiquetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-.etq{background:#fff;border:1px dashed #bbb;border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;aspect-ratio:70/37;overflow:hidden}
-.etq .ed{font-size:11px;font-weight:600;line-height:1.15;max-height:2.3em;overflow:hidden}
-.etq svg{width:100%;height:42%;display:block}
-.etq .ec{font:700 13px ui-monospace,Menlo,Consolas,monospace;text-align:center;letter-spacing:.04em}
-.etq.cmd{border-color:var(--ink);border-style:solid}
-.etq.cmd .ed{font-size:15px;text-align:center}
-
-/* ---------- modal / toast ---------- */
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:40px 14px;z-index:20}
-.modal.on{display:flex}
-.modal .caixa{background:var(--card);border-radius:18px;width:min(720px,100%);max-height:85vh;display:flex;flex-direction:column;overflow:hidden}
-.modal .cab{padding:14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
-.modal .cab input{flex:1;font-size:20px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;user-select:text}
-.modal .corpo{overflow:auto;padding:8px}
-.res{display:block;width:100%;text-align:left;padding:12px;border-radius:10px}
-.res:active,.res:hover{background:var(--accent-soft)}
-.res b{display:block}.res span{color:var(--muted);font-size:14px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:#fff;padding:14px 22px;border-radius:14px;font-weight:700;font-size:18px;transition:transform .25s;z-index:30;max-width:90vw}
-.toast.on{transform:translateX(-50%) translateY(0)}
-.toast.erro{background:var(--erro)}
-.flash{position:fixed;inset:0;pointer-events:none;border:10px solid transparent;z-index:25;transition:border-color .4s}
-.flash.ok{border-color:var(--accent);transition:none}
-.flash.erro{border-color:var(--erro);transition:none}
-
-#impressao{display:none}
-@media (max-width:820px){
-  .picar{grid-template-columns:1fr}
-  .ctx{grid-template-columns:1fr 1fr}
-  .ctx .seg{grid-column:1/-1}
-  header{flex-wrap:wrap}
-}
-@media print{
-  body>*:not(#impressao){display:none!important}
-  #impressao{display:block}
-  body{background:#fff}
-}
-</style>
-<style id="css-pagina"></style>
+<meta name="theme-color" content="#17191c">
+<title>SYTALMAD stocks</title>
+<meta name="claude:search" content="Aplicação de armazém para tablet: pica-se o código de barras de um artigo com uma pistola, indica-se a quantidade e regista-se a entrada ou a saída de stock. Tem mapa 2D do armazém com estantes e localização de cada artigo, lista de movimentos, impressão de etiquetas Code 128 e exportação CSV. Visual industrial com etiquetas amarelas de estante.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
 </head>
-<body data-modo="ENTRADA">
+<body data-modo="ESCOLHER">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-mapa" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM7 7h4v3H7zM13 7h4v3h-4zM7 13h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-etq" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9v6M10 9v6M13 9v6M17 9v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-def" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4.5-4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-ecra" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z" fill="currentColor"/><circle cx="12" cy="10" r="2.2" fill="#fff"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><path d="M8 8h11v12H8zM5 16V4h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lapis" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4v-8h16v8h-3M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
 
 <header>
-  <div class="brand">SYTALMAD<small>Picagem de stocks</small></div>
+  <div class="brand"><b>SYTALMAD</b><span>Stocks</span></div>
   <nav>
-    <button data-vista="picar" class="on">Picar</button>
-    <button data-vista="movs">Movimentos <span class="badge" id="badge" hidden>0</span></button>
-    <button data-vista="etiquetas">Etiquetas</button>
-    <button data-vista="config">Artigos</button>
+    <button data-vista="picar" class="on"><svg class="ic"><use href="#i-scan"/></svg><span>Picar</span></button>
+    <button data-vista="mapa"><svg class="ic"><use href="#i-mapa"/></svg><span>Mapa</span></button>
+    <button data-vista="movs"><svg class="ic"><use href="#i-lista"/></svg><span>Movimentos</span><i class="badge" id="badge" hidden>0</i></button>
+    <button data-vista="etiquetas"><svg class="ic"><use href="#i-etq"/></svg><span>Etiquetas</span></button>
+    <button data-vista="exportar"><svg class="ic"><use href="#i-down"/></svg><span>Exportar</span></button>
+    <button data-vista="config" title="Definições"><svg class="ic"><use href="#i-def"/></svg><span>Definições</span></button>
   </nav>
-  <div class="modo">
-    <button data-modo="ENTRADA" class="on">ENTRADA</button>
-    <button data-modo="SAIDA">SAÍDA</button>
+  <button class="estado" id="estado" title="Sincronizar agora"></button>
+  <div class="modo" role="group" aria-label="Tipo de registo">
+    <button data-modo="ESCOLHER" class="on" title="Escolhe-se entrada ou saída depois de picar">Escolher</button>
+    <button data-modo="ENTRADA">Entrada</button>
+    <button data-modo="SAIDA">Saída</button>
   </div>
 </header>
+<div class="faixa" aria-hidden="true"></div>
 
 <main>
   <!-- ===================== PICAR ===================== -->
   <section class="vista on" id="v-picar">
     <div class="ctx">
-      <div class="campo"><label>Data</label><input type="date" id="c-data"></div>
-      <div class="campo"><label id="c-ref-lbl">Guia de transporte</label><input id="c-ref" list="l-obras" autocomplete="off" placeholder="(opcional)"></div>
+      <label class="campo" id="w-data"><span>Data</span><input type="date" id="c-data"></label>
+      <label class="campo" id="w-guia"><span>Guia de transporte · entradas</span><input id="c-guia" autocomplete="off" placeholder="opcional"></label>
+      <label class="campo" id="w-obra"><span>Obra · saídas</span><input id="c-obra" list="l-obras" autocomplete="off" placeholder="opcional"></label>
       <div class="seg" id="c-tipo"></div>
     </div>
     <datalist id="l-obras"></datalist>
-
     <div class="picar">
-      <div>
+      <div class="col-esq">
         <div class="cartao" id="cartao"></div>
         <div class="ultimos" id="ultimos"></div>
       </div>
-      <div>
+      <div class="col-dir">
         <div class="pad" id="pad">
           <button class="rap" data-add="1">+1</button><button class="rap" data-add="5">+5</button><button class="rap" data-add="10">+10</button>
           <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
           <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
           <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
-          <button data-k=",">,</button><button data-k="0">0</button><button data-k="del">⌫</button>
-          <button class="ok" id="b-ok" disabled>CONFIRMAR</button>
+          <button data-k=",">,</button><button data-k="0">0</button><button data-k="del" aria-label="Apagar">⌫</button>
+          <button class="ok" id="b-ok" disabled>Confirmar</button>
+          <button class="ok2 ent" id="b-ent" disabled><b>Entrada</b><small id="b-ent-s"></small></button>
+          <button class="ok2 sai" id="b-sai" disabled><b>Saída</b><small id="b-sai-s"></small></button>
         </div>
         <div class="acoes">
-          <button id="b-procurar">🔍 Procurar artigo</button>
-          <button id="b-ecra" title="Ecrã inteiro">⛶</button>
+          <button id="b-procurar"><svg class="ic"><use href="#i-lupa"/></svg>Procurar artigo</button>
+          <button id="b-ecra" title="Ecrã inteiro" aria-label="Ecrã inteiro"><svg class="ic"><use href="#i-ecra"/></svg></button>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ===================== MAPA ===================== -->
+  <section class="vista" id="v-mapa">
+    <div class="barra">
+      <button class="btn" id="b-editar-mapa">Editar layout</button>
+      <span id="mapa-ferr" class="grupo" hidden>
+        <button class="btn" data-novo="estante">+ Estante</button>
+        <button class="btn" data-novo="palete">+ Palete</button>
+        <button class="btn" data-novo="zona">+ Zona</button>
+        <button class="btn" data-novo="parede">+ Parede</button>
+        <button class="btn" data-novo="porta">+ Porta</button>
+        <button class="btn" data-novo="texto">+ Texto</button>
+      </span>
+      <span class="esp"></span>
+      <button class="btn pri" id="b-guardar-mapa" hidden>Guardar layout</button>
+      <span class="grupo zoom"><button class="btn" id="b-zoom-mais" aria-label="Aproximar">+</button><button class="btn" id="b-zoom-menos" aria-label="Afastar">−</button><button class="btn" id="b-ajustar">Ajustar</button></span>
+    </div>
+    <div class="mapa-grid">
+      <div id="mapa-wrap"><svg id="mapa-svg"></svg></div>
+      <aside id="mapa-painel"></aside>
     </div>
   </section>
 
   <!-- ===================== MOVIMENTOS ===================== -->
   <section class="vista" id="v-movs">
     <div class="barra">
-      <button class="chip on" data-f="pend">Por lançar no Excel</button>
-      <button class="chip" data-f="lanc">Já lançados</button>
-      <button class="chip" data-f="todos">Todos</button>
-      <span style="flex:1"></span>
-      <button class="btn ent" data-exp="ENTRADA">⬇ CSV entradas</button>
-      <button class="btn sai" data-exp="SAIDA">⬇ CSV saídas</button>
-      <button class="btn" data-copiar="ENTRADA">📋 Copiar entradas</button>
-      <button class="btn" data-copiar="SAIDA">📋 Copiar saídas</button>
-      <button class="btn" id="b-marcar">✓ Marcar como lançados</button>
+      <span class="grupo chips">
+        <button class="chip on" data-f="hoje">Hoje</button>
+        <button class="chip" data-f="7">7 dias</button>
+        <button class="chip" data-f="30">30 dias</button>
+        <button class="chip" data-f="fila">Por enviar</button>
+      </span>
+      <input class="input" id="mv-busca" placeholder="Filtrar por código, obra…">
+      <span class="esp"></span>
+      <span id="mv-info" class="muted"></span>
     </div>
-    <div id="t-movs"></div>
+    <div class="scroll" id="t-movs"></div>
   </section>
 
   <!-- ===================== ETIQUETAS ===================== -->
   <section class="vista" id="v-etiquetas">
     <div class="barra">
       <input class="input" id="e-busca" placeholder="Filtrar por código ou descrição…">
-      <select class="input" id="e-forn" style="min-width:180px"></select>
-      <select class="input" id="e-formato" style="min-width:200px">
+      <select class="input" id="e-forn"></select>
+      <select class="input" id="e-local"></select>
+      <select class="input" id="e-formato">
         <option value="a4">A4 · 3×8 (70×37 mm)</option>
-        <option value="z5025">Impressora Zebra · 50×25 mm</option>
-        <option value="z10050">Impressora Zebra · 100×50 mm</option>
+        <option value="z5025">Zebra · 50×25 mm</option>
+        <option value="z10050">Zebra · 100×50 mm</option>
       </select>
       <label class="chip"><input type="checkbox" id="e-cmd" checked> Códigos de comando</label>
-      <span style="flex:1"></span>
+      <span class="esp"></span>
       <b id="e-total"></b>
-      <button class="btn pri" id="b-imprimir">🖨 Imprimir</button>
+      <button class="btn pri" id="b-imprimir"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir</button>
     </div>
     <div class="etiquetas" id="e-prev"></div>
   </section>
 
-  <!-- ===================== ARTIGOS / CONFIG ===================== -->
-  <section class="vista" id="v-config">
-    <div class="info">
-      <h2>Lista de artigos</h2>
-      <p id="i-dados"></p>
-      <div class="barra" style="margin:10px 0 0">
-        <label class="btn pri">📂 Carregar ficheiro Excel (STOCKS_SYTALMAD.xlsx)
-          <input type="file" id="f-excel" accept=".xlsx,.xlsm" hidden></label>
+  <!-- ===================== EXPORTAR (plano B) ===================== -->
+  <section class="vista" id="v-exportar">
+    <div class="cab-vista">
+      <h1>Plano B: continuar no Excel</h1>
+      <p>Se a app ou a base de dados falharem, exporte daqui e continue no <b>STOCKS_SYTALMAD.xlsx</b>. Os ficheiros CSV abrem no Excel com as colunas pela ordem das folhas.</p>
+      <p id="x-aviso" class="alerta" hidden></p>
+    </div>
+    <div class="cols2">
+      <div class="info">
+        <h2>Stock atual</h2>
+        <p>Uma linha por artigo com o stock de agora e a localização. Para recomeçar o Excel: o stock atual passa a ser a QT INICIAL, com a data de hoje.</p>
+        <div class="barra"><button class="btn pri" id="x-stock"><svg class="ic"><use href="#i-down"/></svg>Stock atual (CSV)</button>
+          <button class="btn" id="x-stock-cop"><svg class="ic"><use href="#i-copiar"/></svg>Copiar</button></div>
       </div>
-      <p>Lê as folhas <b>STOCK</b>, <b>ENTRADA</b> e <b>SAIDA</b> e calcula o stock atual de cada artigo (QT INICIAL + ENTRADAS − SAÍDAS), tal como o Excel. O ficheiro não é alterado nem enviado para lado nenhum: fica tudo neste tablet.</p>
+      <div class="info">
+        <h2>Movimentos desde uma data</h2>
+        <p>Entradas e saídas registadas na app, para acrescentar às folhas ENTRADA e SAIDA de um Excel parado nessa data.</p>
+        <div class="barra">
+          <label class="campo"><span>Desde</span><input type="date" id="x-desde"></label>
+          <label class="chip"><input type="checkbox" id="x-hist"> Incluir o histórico da carga inicial</label>
+        </div>
+        <div class="barra">
+          <button class="btn ent" data-xmov="ENTRADA"><svg class="ic"><use href="#i-down"/></svg>Entradas</button>
+          <button class="btn sai" data-xmov="SAIDA"><svg class="ic"><use href="#i-down"/></svg>Saídas</button>
+          <button class="btn" data-xcop="ENTRADA"><svg class="ic"><use href="#i-copiar"/></svg>Copiar entradas</button>
+          <button class="btn" data-xcop="SAIDA"><svg class="ic"><use href="#i-copiar"/></svg>Copiar saídas</button>
+        </div>
+      </div>
     </div>
-    <div class="info">
-      <h2>Opções</h2>
-      <p><label><input type="checkbox" id="o-auto"> Ao picar outro artigo, confirmar automaticamente o anterior</label></p>
-      <p><label><input type="checkbox" id="o-som"> Sons</label></p>
-      <p><label><input type="checkbox" id="o-neg"> Avisar quando uma saída deixa o stock negativo</label></p>
-      <div class="barra" style="margin-top:10px"><button class="btn" id="b-limpar">🗑 Apagar movimentos já lançados</button></div>
+  </section>
+
+  <!-- ===================== DEFINIÇÕES ===================== -->
+  <section class="vista" id="v-config">
+    <div class="cols2">
+      <div class="info">
+        <h2>Ligação</h2>
+        <p id="i-ligacao"></p>
+        <label class="campo-f"><span>Supabase URL</span><input id="s-url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+        <label class="campo-f"><span>Supabase anon key</span><input id="s-chave" placeholder="eyJhbGciOi…" autocomplete="off"></label>
+        <label class="campo-f"><span>Nome deste tablet</span><input id="s-disp" placeholder="tablet-armazem" autocomplete="off"></label>
+        <div class="barra"><button class="btn pri" id="b-s-guardar">Guardar e ligar</button><button class="btn" id="b-sair" hidden>Terminar sessão</button></div>
+      </div>
+      <div class="info">
+        <h2>Opções</h2>
+        <p id="i-dados"></p>
+        <label class="opcao"><input type="checkbox" id="o-auto"> No modo Entrada ou Saída, picar outro artigo confirma o anterior</label>
+        <label class="opcao"><input type="checkbox" id="o-som"> Sons</label>
+        <label class="opcao"><input type="checkbox" id="o-neg"> Avisar quando uma saída deixa o stock negativo</label>
+        <div class="barra"><button class="btn" id="b-demo" hidden>Repor a demonstração</button></div>
+      </div>
     </div>
-    <div class="barra"><input class="input" id="a-busca" placeholder="Procurar artigo…"></div>
-    <div id="t-arts"></div>
+    <div class="barra topo"><h2>Artigos</h2><input class="input" id="a-busca" placeholder="Procurar artigo…"></div>
+    <div class="scroll" id="t-arts"></div>
   </section>
 </main>
+
+<!-- ===================== LOGIN ===================== -->
+<div class="ecra-login" id="login" hidden>
+  <form class="caixa-login" id="f-login">
+    <div class="brand"><b>SYTALMAD</b><span>Stocks</span></div>
+    <label class="campo-f"><span>Email</span><input id="lg-email" type="email" autocomplete="username" required></label>
+    <label class="campo-f"><span>Palavra-passe</span><input id="lg-pass" type="password" autocomplete="current-password" required></label>
+    <button class="btn pri" type="submit">Entrar</button>
+    <p class="erro" id="lg-erro"></p>
+    <button class="link" type="button" id="b-lg-demo">Continuar em modo demonstração</button>
+  </form>
+</div>
 
 <div class="modal" id="m-procurar"><div class="caixa">
   <div class="cab"><input id="m-busca" placeholder="Código ou descrição…" autocomplete="off"><button class="btn" data-fechar>Fechar</button></div>
@@ -261,440 +212,31 @@ tr.lancado td{color:var(--muted)}
 </div></div>
 
 <div class="modal" id="m-copiar"><div class="caixa">
-  <div class="cab"><b style="flex:1" id="cp-tit"></b><button class="btn" data-fechar>Fechar</button></div>
-  <div class="corpo" style="padding:16px">
-    <p>A folha está protegida e a coluna B (descrição) tem fórmula, por isso cola-se em <b>2 passos</b>, na primeira linha vazia:</p>
-    <p><button class="btn pri" id="cp-1">1 · Copiar CÓDIGOS</button> → colar na coluna <b>A</b></p>
-    <p><button class="btn pri" id="cp-2">2 · Copiar DATA … TIPO</button> → colar na coluna <b>C</b> da mesma linha</p>
-    <p style="color:var(--muted)">Depois confirme que a coluna VERIFICAÇÃO mostra OK e carregue em “Marcar como lançados”.</p>
+  <div class="cab"><b id="cp-tit"></b><button class="btn" data-fechar>Fechar</button></div>
+  <div class="corpo txt">
+    <p>A folha está protegida e a coluna B (descrição) tem fórmula, por isso cola-se em dois passos, na primeira linha vazia:</p>
+    <p><button class="btn pri" id="cp-1">1. Copiar códigos</button> e colar na coluna <b>A</b></p>
+    <p><button class="btn pri" id="cp-2">2. Copiar data … tipo</button> e colar na coluna <b>C</b> da mesma linha</p>
+    <p class="muted">Depois confirme que a coluna VERIFICAÇÃO mostra OK.</p>
   </div>
 </div></div>
 
-<div class="toast" id="toast"></div>
+<div class="modal" id="m-dlg"><div class="caixa peq">
+  <div class="corpo txt"><p id="dlg-txt"></p><input class="input" id="dlg-input" hidden></div>
+  <div class="pe"><button class="btn" id="dlg-nao">Cancelar</button><button class="btn pri" id="dlg-sim">OK</button></div>
+</div></div>
+
+<div class="toast" id="toast" role="status"></div>
 <div class="flash" id="flash"></div>
 <div id="impressao"></div>
 
-<script src="vendor/xlsx.full.min.js"></script>
-<!--DADOS-->
-<script>
-"use strict";
-/* =====================================================================
-   Estado e armazenamento local
-   ===================================================================== */
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const LS = {
-  get(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
-  set(k, v){ localStorage.setItem(k, JSON.stringify(v)); }
-};
-let DB   = LS.get("sy_artigos", null) || window.DADOS_INICIAIS || { artigos: [], obras: [] };
-let MOVS = LS.get("sy_movs", []);
-let CTX  = Object.assign({ modo: "ENTRADA", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
-let OPC  = Object.assign({ auto: true, som: true, neg: true }, LS.get("sy_opc", {}));
-let pend = null;          // { art, qt: "1", novo: true }
-let filtroMov = "pend";
-const TIPOS = { ENTRADA: ["NORMAL", "DEVOLUÇÃO"], SAIDA: ["NORMAL", "ACERTO"] };
-const guardar = () => { LS.set("sy_movs", MOVS); LS.set("sy_ctx", CTX); };
-
-/* Chave de leitura: sem acentos, sem espaços nas pontas, maiúsculas.
-   É também o texto que vai no código de barras (Code 128 só aceita ASCII). */
-const chave = s => String(s).replace(/[Øø]/g, "O").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase();
-let INDICE = new Map();
-function indexar(){
-  INDICE = new Map();
-  for (const a of DB.artigos){ const k = chave(a.c); if (!INDICE.has(k)) INDICE.set(k, []); INDICE.get(k).push(a); }
-}
-indexar();
-
-const hoje = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-const dataPT = iso => iso.split("-").reverse().join("/");
-const num = s => parseFloat(String(s).replace(",", "."));
-const fmt = n => (Math.round(n * 1000) / 1000).toLocaleString("pt-PT");
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
-/* Stock estimado = stock do Excel no momento da importação + movimentos picados depois disso */
-function stockEstimado(a){
-  let s = a.s || 0; const desde = DB.geradoEm || 0;
-  for (const m of MOVS) if (m.c === a.c && m.ts > desde) s += m.modo === "ENTRADA" ? m.qt : -m.qt;
-  return s;
-}
-
-/* =====================================================================
-   Sons e feedback
-   ===================================================================== */
-let AC;
-function som(tipo){
-  if (!OPC.som) return;
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    const notas = tipo === "erro" ? [[220, .25, "square"]] : tipo === "ok" ? [[880, .07, "sine"], [1320, .09, "sine"]] : [[1000, .06, "sine"]];
-    let t = AC.currentTime;
-    for (const [f, d, w] of notas){
-      const o = AC.createOscillator(), g = AC.createGain();
-      o.type = w; o.frequency.value = f; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
-      o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d); t += d;
-    }
-  } catch {}
-}
-let tT;
-function toast(txt, erro){
-  const el = $("#toast"); el.textContent = txt; el.className = "toast on" + (erro ? " erro" : "");
-  clearTimeout(tT); tT = setTimeout(() => el.classList.remove("on"), erro ? 3500 : 1800);
-  const f = $("#flash"); f.className = "flash " + (erro ? "erro" : "ok"); requestAnimationFrame(() => requestAnimationFrame(() => f.className = "flash"));
-  if (erro && navigator.vibrate) navigator.vibrate([80, 60, 80]);
-}
-
-/* =====================================================================
-   Leitura da pistola (modo teclado / HID)
-   A pistola "escreve" o código muito depressa e termina com ENTER.
-   - Fora de campos de texto: tudo o que for escrito é um código.
-   - Dentro de um campo (ex.: Obra): só conta como leitura se os
-     caracteres chegarem em rajada (< 50 ms entre teclas).
-   ===================================================================== */
-let buf = [], ultT = 0;
-const emCampo = el => el && el.matches && el.matches("input:not([type=checkbox]):not([type=file]),textarea,select");
-document.addEventListener("keydown", e => {
-  const t = performance.now(), alvo = e.target, campo = emCampo(alvo);
-  if (e.key === "Enter"){
-    const txt = buf.map(b => b.ch).join("");
-    const rajada = buf.length >= 3 && buf.every((b, i) => i === 0 || b.t - buf[i - 1].t < 50);
-    buf = []; mostrarBuf();
-    if (campo){
-      if (!rajada) { if (alvo.id === "c-ref") alvo.blur(); return; }
-      e.preventDefault();
-      if (alvo.value.endsWith(txt)) { alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
-      alvo.blur();
-    } else e.preventDefault();
-    if (document.querySelector(".modal.on") && !campo) return;
-    if (txt.trim()) lido(txt); else if (pend && !campo) confirmar();
-    return;
-  }
-  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){
-    if (campo && t - ultT > 80) buf = [];
-    buf.push({ ch: e.key, t }); ultT = t;
-    if (!campo){ e.preventDefault(); mostrarBuf(); }
-  } else if (!campo && e.key === "Backspace"){ e.preventDefault(); buf.pop(); mostrarBuf(); }
-  else if (!campo && e.key === "Escape"){ buf = []; mostrarBuf(); fecharModais(); }
-}, true);
-document.addEventListener("focusout", () => { buf = []; });
-function mostrarBuf(){ const el = $("#buf"); if (el) el.textContent = buf.map(b => b.ch).join(""); }
-
-function lido(txt){
-  const k = chave(txt);
-  if (k.startsWith("#")) return comando(k);
-  const lista = INDICE.get(k);
-  if (!lista){ som("erro"); toast("Código não encontrado: " + txt, true); return; }
-  if (lista.length > 1){ abrirProcura(k); return; }
-  selecionar(lista[0]);
-}
-function comando(k){
-  if (k === "#ENTRADA" || k === "#SAIDA") { mudarModo(k.slice(1)); som("bip"); }
-  else if (k === "#CONFIRMAR") { if (pend) confirmar(); }
-  else if (k === "#CANCELAR") { pend = null; render(); som("bip"); }
-  else if (k.startsWith("#QT")) { if (pend) { pend.qt = k.slice(3); pend.novo = true; render(); som("bip"); } }
-  else { som("erro"); toast("Comando desconhecido: " + k, true); }
-}
-
-/* =====================================================================
-   Picagem
-   ===================================================================== */
-function selecionar(a){
-  fecharModais();
-  if (pend && pend.art === a){                       // mesmo artigo outra vez → +1
-    pend.qt = String(fmt(num(pend.qt || 0) + 1)).replace(/\s/g, ""); pend.novo = true;
-  } else {
-    if (pend && OPC.auto && num(pend.qt) > 0) confirmar(true);
-    pend = { art: a, qt: "1", novo: true };
-  }
-  som("bip"); render();
-}
-function confirmar(silencioso){
-  if (!pend) return;
-  const qt = num(pend.qt);
-  if (!(qt > 0)){ som("erro"); toast("Quantidade inválida", true); return; }
-  const m = {
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    modo: CTX.modo, c: pend.art.c, d: pend.art.d, data: $("#c-data").value || hoje(), qt,
-    ref: CTX.modo === "ENTRADA" ? CTX.refE : CTX.refS,
-    tipo: CTX.modo === "ENTRADA" ? CTX.tipoE : CTX.tipoS,
-    obs: "", ts: Date.now(), lancado: false
-  };
-  MOVS.push(m); guardar();
-  if (!silencioso){ som("ok"); toast(`✓ ${m.modo === "ENTRADA" ? "+" : "−"}${fmt(qt)}  ${m.c}`); }
-  pend = null; render();
-}
-function teclaPad(k){
-  if (!pend) return;
-  if (k === "del"){ pend.qt = pend.novo ? "" : pend.qt.slice(0, -1); pend.novo = false; }
-  else if (k === ","){ if (pend.novo) pend.qt = "0"; if (!pend.qt.includes(",")) pend.qt += ","; pend.novo = false; }
-  else { pend.qt = (pend.novo || pend.qt === "0") ? k : pend.qt + k; pend.novo = false; }
-  if (pend.qt.length > 9) pend.qt = pend.qt.slice(0, 9);
-  render();
-}
-function somar(n){ if (!pend) return; pend.qt = String(fmt((pend.novo && pend.qt === "1" ? 0 : num(pend.qt || 0)) + n)).replace(/\s/g, ""); pend.novo = true; render(); }
-
-function mudarModo(m){
-  CTX.modo = m; document.body.dataset.modo = m; guardar();
-  $$(".modo button").forEach(b => b.classList.toggle("on", b.dataset.modo === m));
-  render();
-}
-
-/* =====================================================================
-   Render
-   ===================================================================== */
-function render(){
-  const ent = CTX.modo === "ENTRADA";
-  $("#c-ref-lbl").textContent = ent ? "Guia de transporte" : "Obra";
-  $("#c-ref").value = ent ? CTX.refE : CTX.refS;
-  $("#c-ref").setAttribute("list", ent ? "" : "l-obras");
-  $("#c-tipo").innerHTML = TIPOS[CTX.modo].map(t =>
-    `<button data-tipo="${t}" class="${(ent ? CTX.tipoE : CTX.tipoS) === t ? "on" : ""}">${t}</button>`).join("");
-
-  const c = $("#cartao");
-  if (!pend){
-    c.innerHTML = `<div class="vazio"><div class="ico">▥</div>
-      <b>Pique o código de barras</b>
-      <div>Registo de <b style="color:var(--accent)">${ent ? "ENTRADA" : "SAÍDA"}</b> · ${DB.artigos.length} artigos carregados</div>
-      <div class="buf mono" id="buf"></div></div>`;
-  } else {
-    const a = pend.art, s = stockEstimado(a), q = num(pend.qt) || 0, depois = ent ? s + q : s - q;
-    c.innerHTML = `<button class="fechar" id="b-cancelar" title="Cancelar">✕</button>
-      <div class="art-cod mono">${esc(a.c)}</div>
-      <div class="art-desc">${esc(a.d)}</div>
-      <div class="art-meta">${a.f ? `<span>🏭 ${esc(a.f)}</span>` : ""}${a.l ? `<span>📍 ${esc(a.l)}</span>` : ""}${a.u ? `<span>📦 ${esc(a.u)}</span>` : ""}${a.m ? `<span>Mín. ${fmt(a.m)}</span>` : ""}</div>
-      <div class="stockbox">
-        <div><div class="l">Stock atual</div><div class="n">${fmt(s)}</div></div>
-        <div class="seta">→</div>
-        <div><div class="l">Depois</div><div class="n" style="color:${depois < 0 ? "var(--erro)" : "inherit"}">${fmt(depois)}</div></div>
-        <div class="qtd"><div class="l">Quantidade a ${ent ? "entrar" : "sair"}</div><div class="n">${ent ? "+" : "−"}${esc(pend.qt || "0")}</div></div>
-      </div>
-      ${!ent && OPC.neg && depois < 0 ? `<div class="alerta">⚠ O stock fica negativo. Confirme a quantidade ou se houve uma entrada por registar.</div>` : ""}
-      ${!ent && a.m && depois < a.m && depois >= 0 ? `<div class="alerta">Fica abaixo do stock mínimo (${fmt(a.m)}): vai aparecer em ENCOMENDAS.</div>` : ""}
-      <div class="buf mono" id="buf"></div>`;
-  }
-  $("#b-ok").disabled = !pend || !(num(pend.qt) > 0);
-  $("#b-ok").textContent = ent ? "CONFIRMAR ENTRADA" : "CONFIRMAR SAÍDA";
-
-  const ult = MOVS.slice(-6).reverse();
-  $("#ultimos").innerHTML = ult.length ? `<h3>Últimos registos</h3>` + ult.map((m, i) => `
-    <div class="linha"><span class="t ${m.modo}">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span>
-      <span class="c mono">${esc(m.c)}</span><span class="d">${esc(m.d)}${m.ref ? " · " + esc(m.ref) : ""}</span>
-      <span class="q">${m.modo === "ENTRADA" ? "+" : "−"}${fmt(m.qt)}</span>
-      ${i === 0 && !m.lancado ? `<button data-anular="${m.id}">↶ Anular</button>` : ""}</div>`).join("") : "";
-
-  const n = MOVS.filter(m => !m.lancado).length;
-  $("#badge").hidden = !n; $("#badge").textContent = n;
-}
-
-function renderMovs(){
-  const l = MOVS.filter(m => filtroMov === "todos" || (filtroMov === "pend" ? !m.lancado : m.lancado)).slice().reverse();
-  $("#t-movs").innerHTML = !l.length ? `<div class="vazio-tab">Sem movimentos.</div>` : `<table>
-    <tr><th></th><th>Data</th><th>Código</th><th>Descrição</th><th>Qtd</th><th>Guia / Obra</th><th>Tipo</th><th>Hora</th><th></th></tr>
-    ${l.map(m => `<tr class="${m.lancado ? "lancado" : ""}"><td><span class="t ${m.modo}" style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:6px;color:#fff">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span></td>
-      <td>${dataPT(m.data)}</td><td class="mono"><b>${esc(m.c)}</b></td><td>${esc(m.d)}</td><td class="n">${fmt(m.qt)}</td>
-      <td>${esc(m.ref)}</td><td>${m.tipo}</td><td>${new Date(m.ts).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}</td>
-      <td style="white-space:nowrap">${m.lancado ? "✓ lançado" : `<button class="btn" data-editar="${m.id}">✎</button> <button class="btn" data-apagar="${m.id}">🗑</button>`}</td></tr>`).join("")}
-  </table>`;
-}
-
-/* =====================================================================
-   Exportação para o Excel
-   Colunas ENTRADA/SAIDA: A CÓDIGO | B DESCRIÇÃO (fórmula) | C DATA | D QUANTIDADE |
-   E G. TRANSPORTE / OBRA | F COD. ENTRADA / COD. SAÍDA | G OBSERVAÇÕES | H TIPO
-   ===================================================================== */
-const porLancar = modo => MOVS.filter(m => !m.lancado && m.modo === modo);
-function exportarCSV(modo){
-  const l = porLancar(modo);
-  if (!l.length) return toast("Não há " + (modo === "ENTRADA" ? "entradas" : "saídas") + " por lançar", true);
-  const q = v => { v = String(v ?? ""); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const cab = ["CÓDIGO", "DATA", "QUANTIDADE", modo === "ENTRADA" ? "G. TRANSPORTE" : "OBRA", modo === "ENTRADA" ? "COD. ENTRADA" : "COD. SAÍDA", "OBSERVAÇÕES", "TIPO"];
-  const linhas = [cab, ...l.map(m => [m.c, dataPT(m.data), String(m.qt).replace(".", ","), m.ref, "", m.obs, m.tipo])];
-  const blob = new Blob(["﻿" + linhas.map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `${modo === "ENTRADA" ? "entradas" : "saidas"}_${hoje()}.csv`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-let copiarModo;
-async function copiar(txt){
-  try { await navigator.clipboard.writeText(txt); toast("Copiado ✓"); }
-  catch { const t = document.createElement("textarea"); t.value = txt; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); toast("Copiado ✓"); }
-}
-
-/* =====================================================================
-   Importar o Excel (SheetJS, tudo no browser)
-   ===================================================================== */
-function importarExcel(file){
-  if (!window.XLSX) return toast("Biblioteca Excel não carregada (pasta vendor/)", true);
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const wb = XLSX.read(new Uint8Array(r.result), { type: "array", cellDates: true });
-      const linhas = n => { const ws = wb.Sheets[n]; if (!ws) throw new Error("Falta a folha " + n); return XLSX.utils.sheet_to_json(ws, { header: 1, range: 3, raw: true, defval: null }); };
-      const k = v => String(v).trim().toUpperCase();
-      const mov = new Map();
-      const somaMov = (n, sinal) => { for (const x of linhas(n)) if (x[0] != null && x[0] !== "" && typeof x[3] === "number") mov.set(k(x[0]), (mov.get(k(x[0])) || 0) + sinal * x[3]); };
-      somaMov("ENTRADA", 1); somaMov("SAIDA", -1);
-      const artigos = linhas("STOCK").filter(x => x[0] != null && x[0] !== "" && x[1]).map(x => {
-        const a = { c: String(x[0]), d: String(x[1]).trim(), f: x[2] || "", l: x[3] || "", u: x[19] || "", m: +x[9] || 0, v: +x[11] || 0 };
-        a.s = (+x[4] || 0) + (mov.get(k(a.c)) || 0);
-        return a;
-      });
-      const obras = []; const sai = linhas("SAIDA").filter(x => x[0] != null && x[0] !== "");
-      for (let i = sai.length - 1; i >= 0 && obras.length < 40; i--){ const o = sai[i][4]; if (o != null && o !== "" && !obras.includes(String(o))) obras.push(String(o)); }
-      DB = { artigos, obras, ficheiro: file.name, geradoEm: Date.now() };
-      LS.set("sy_artigos", DB); indexar(); pend = null;
-      renderTudo(); som("ok"); toast(`✓ ${artigos.length} artigos carregados`);
-    } catch (err){ console.error(err); som("erro"); toast("Erro a ler o Excel: " + err.message, true); }
-  };
-  r.readAsArrayBuffer(file);
-}
-function renderConfig(){
-  $("#i-dados").innerHTML = DB.artigos.length
-    ? `<b>${DB.artigos.length}</b> artigos · ficheiro <b>${esc(DB.ficheiro || "—")}</b> · carregado em ${DB.geradoEm ? new Date(DB.geradoEm).toLocaleString("pt-PT") : "—"}`
-    : "Ainda não há artigos. Carregue o ficheiro Excel.";
-  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg;
-  $("#l-obras").innerHTML = (DB.obras || []).map(o => `<option value="${esc(o)}">`).join("");
-  renderArts();
-}
-function filtrar(q, lista = DB.artigos){
-  const t = chave(q).split(/\s+/).filter(Boolean);
-  return lista.filter(a => { const h = chave(a.c + " " + a.d + " " + a.f); return t.every(p => h.includes(p)); });
-}
-function renderArts(){
-  const l = filtrar($("#a-busca").value).slice(0, 200);
-  $("#t-arts").innerHTML = `<table><tr><th>Código</th><th>Descrição</th><th>Fornecedor</th><th>Stock</th><th>Mín.</th></tr>
-    ${l.map(a => { const s = stockEstimado(a); return `<tr><td class="mono"><b>${esc(a.c)}</b></td><td>${esc(a.d)}</td><td>${esc(a.f)}</td>
-      <td class="n" style="color:${s < 0 ? "var(--erro)" : a.m && s < a.m ? "var(--saida)" : "inherit"}">${fmt(s)}</td><td class="n">${a.m ? fmt(a.m) : ""}</td></tr>`; }).join("")}</table>`;
-}
-
-/* =====================================================================
-   Procura manual
-   ===================================================================== */
-function abrirProcura(q = ""){
-  $("#m-procurar").classList.add("on"); $("#m-busca").value = q; renderProcura();
-  setTimeout(() => $("#m-busca").focus(), 50);
-}
-function renderProcura(){
-  const l = filtrar($("#m-busca").value).slice(0, 60);
-  $("#m-res").innerHTML = l.map(a => `<button class="res" data-cod="${esc(a.c)}"><b class="mono">${esc(a.c)}</b><span>${esc(a.d)} · stock ${fmt(stockEstimado(a))}</span></button>`).join("")
-    || `<div class="vazio-tab">Nada encontrado.</div>`;
-}
-function fecharModais(){ $$(".modal.on").forEach(m => m.classList.remove("on")); }
-
-/* =====================================================================
-   Etiquetas · Code 128 (conjunto B)
-   ===================================================================== */
-const C128 = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112".split(" ");
-function code128(txt){
-  const v = [104];
-  for (const ch of txt){ const x = ch.charCodeAt(0) - 32; if (x < 0 || x > 95) throw new Error("Carácter inválido: " + ch); v.push(x); }
-  let s = 104; for (let i = 1; i < v.length; i++) s += v[i] * i;
-  v.push(s % 103, 106);
-  return v.map(x => C128[x]).join("");
-}
-function svgCodigo(txt){
-  const p = code128(txt), q = 10; let x = q, r = "";
-  for (let i = 0; i < p.length; i++){ const w = +p[i]; if (i % 2 === 0) r += `M${x} 0h${w}v1h-${w}z`; x += w; }
-  return `<svg viewBox="0 0 ${x + q} 1" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="${r}" fill="#000"/></svg>`;
-}
-const COMANDOS = [["#ENTRADA", "MODO ENTRADA"], ["#SAIDA", "MODO SAÍDA"], ["#CONFIRMAR", "CONFIRMAR"], ["#CANCELAR", "CANCELAR"]];
-function etiquetasFiltradas(){
-  const f = $("#e-forn").value;
-  return filtrar($("#e-busca").value).filter(a => !f || a.f === f);
-}
-function htmlEtiquetas(){
-  const l = etiquetasFiltradas(), cmd = $("#e-cmd").checked;
-  return (cmd ? COMANDOS.map(([c, t]) => `<div class="etq cmd"><div class="ed">${t}</div>${svgCodigo(c)}<div class="ec">${c}</div></div>`).join("") : "")
-    + l.map(a => `<div class="etq"><div class="ed">${esc(a.d)}</div>${svgCodigo(chave(a.c))}<div class="ec">${esc(chave(a.c))}</div></div>`).join("");
-}
-function renderEtiquetas(){
-  const forn = [...new Set(DB.artigos.map(a => a.f).filter(Boolean))].sort();
-  const sel = $("#e-forn").value;
-  $("#e-forn").innerHTML = `<option value="">Todos os fornecedores</option>` + forn.map(f => `<option ${f === sel ? "selected" : ""}>${esc(f)}</option>`).join("");
-  $("#e-total").textContent = etiquetasFiltradas().length + " etiquetas";
-  $("#e-prev").innerHTML = htmlEtiquetas();
-}
-function imprimir(){
-  const f = $("#e-formato").value;
-  const css = {
-    a4: `@page{size:A4;margin:0}#impressao{display:grid!important;grid-template-columns:repeat(3,70mm);grid-auto-rows:37.125mm}
-         .etq{border:0;border-radius:0;aspect-ratio:auto;padding:3mm 4mm;break-inside:avoid}`,
-    z5025: `@page{size:50mm 25mm;margin:0}.etq{width:50mm;height:25mm;border:0;border-radius:0;aspect-ratio:auto;padding:1.5mm 2.5mm;break-after:page}
-         .etq .ed{font-size:7pt}.etq .ec{font-size:8pt}`,
-    z10050: `@page{size:100mm 50mm;margin:0}.etq{width:100mm;height:50mm;border:0;border-radius:0;aspect-ratio:auto;padding:4mm 5mm;break-after:page}
-         .etq .ed{font-size:12pt;max-height:2.4em}.etq .ec{font-size:14pt}.etq svg{height:50%}`
-  }[f];
-  $("#css-pagina").textContent = `@media print{${css}}`;
-  $("#impressao").innerHTML = htmlEtiquetas();
-  setTimeout(() => window.print(), 100);
-}
-
-/* =====================================================================
-   Eventos
-   ===================================================================== */
-function irPara(v){
-  $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.vista === v));
-  $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
-  if (v === "movs") renderMovs(); if (v === "etiquetas") renderEtiquetas(); if (v === "config") renderConfig();
-}
-function renderTudo(){ render(); renderConfig(); }
-
-document.addEventListener("click", e => {
-  const b = e.target.closest("button,[data-fechar]"); if (!b) return;
-  const d = b.dataset;
-  if (d.vista) irPara(d.vista);
-  else if (d.modo) mudarModo(d.modo);
-  else if (d.k) teclaPad(d.k);
-  else if (d.add) somar(+d.add);
-  else if (d.tipo){ CTX.modo === "ENTRADA" ? CTX.tipoE = d.tipo : CTX.tipoS = d.tipo; guardar(); render(); }
-  else if (d.anular){ MOVS = MOVS.filter(m => m.id !== d.anular); guardar(); render(); toast("Registo anulado"); }
-  else if (d.cod){ const a = DB.artigos.find(x => x.c === d.cod); if (a) selecionar(a); }
-  else if (d.f){ filtroMov = d.f; $$("[data-f]").forEach(x => x.classList.toggle("on", x === b)); renderMovs(); }
-  else if (d.exp) exportarCSV(d.exp);
-  else if (d.copiar){
-    copiarModo = d.copiar;
-    if (!porLancar(copiarModo).length) return toast("Nada por lançar", true);
-    $("#cp-tit").textContent = `Copiar ${porLancar(copiarModo).length} ${copiarModo === "ENTRADA" ? "entradas" : "saídas"} para o Excel (folha ${copiarModo})`;
-    $("#m-copiar").classList.add("on");
-  }
-  else if (d.apagar){ if (confirm("Apagar este movimento?")) { MOVS = MOVS.filter(m => m.id !== d.apagar); guardar(); renderMovs(); render(); } }
-  else if (d.editar){
-    const m = MOVS.find(x => x.id === d.editar); const v = prompt(`Quantidade para ${m.c}:`, String(m.qt).replace(".", ","));
-    if (v != null && num(v) > 0){ m.qt = num(v); guardar(); renderMovs(); render(); }
-  }
-  else if (d.fechar !== undefined) fecharModais();
-  else if (b.id === "b-ok") confirmar();
-  else if (b.id === "b-cancelar"){ pend = null; render(); }
-  else if (b.id === "b-procurar") abrirProcura();
-  else if (b.id === "b-ecra") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
-  else if (b.id === "b-marcar"){
-    const n = MOVS.filter(m => !m.lancado).length;
-    if (n && confirm(`Marcar ${n} movimentos como já lançados no Excel?`)){ MOVS.forEach(m => m.lancado = true); guardar(); renderMovs(); render(); }
-  }
-  else if (b.id === "b-limpar"){
-    const n = MOVS.filter(m => m.lancado).length;
-    if (n && confirm(`Apagar ${n} movimentos já lançados? (os por lançar ficam)`)){ MOVS = MOVS.filter(m => !m.lancado); guardar(); render(); toast("Apagados"); }
-  }
-  else if (b.id === "cp-1") copiar(porLancar(copiarModo).map(m => m.c).join("\r\n"));
-  else if (b.id === "cp-2") copiar(porLancar(copiarModo).map(m => [dataPT(m.data), String(m.qt).replace(".", ","), m.ref, "", m.obs, m.tipo].join("\t")).join("\r\n"));
-  else if (b.id === "b-imprimir") imprimir();
-});
-$("#c-ref").addEventListener("input", e => { CTX.modo === "ENTRADA" ? CTX.refE = e.target.value : CTX.refS = e.target.value; guardar(); });
-$("#m-busca").addEventListener("input", renderProcura);
-$("#m-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#m-res .res"); if (r) r.click(); } });
-$("#a-busca").addEventListener("input", renderArts);
-["#e-busca", "#e-forn", "#e-cmd"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
-$("#f-excel").addEventListener("change", e => { if (e.target.files[0]) importarExcel(e.target.files[0]); e.target.value = ""; });
-["auto", "som", "neg"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); render(); }));
-
-/* manter o ecrã ligado enquanto a página está aberta */
-async function acordado(){ try { await navigator.wakeLock?.request("screen"); } catch {} }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") acordado(); });
-document.addEventListener("pointerdown", () => acordado(), { once: true });
-
-$("#c-data").value = hoje();
-mudarModo(CTX.modo);
-renderConfig();
-if (!DB.artigos.length) irPara("config");
-</script>
+<script src="vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/demo-dados.js"></script>
+<script src="js/util.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/mapa.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>

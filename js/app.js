@@ -1,0 +1,451 @@
+"use strict";
+/* =====================================================================
+   Interface
+   ===================================================================== */
+let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
+let OPC = Object.assign({ auto: true, som: true, neg: true }, LS.get("sy_opc", {}));
+let pend = null;            // artigo a ser picado: { art, qt, novo }
+let vista = "picar", filtroMov = "hoje", copiarLista = [];
+const TIPOS = { ENTRADA: ["NORMAL", "DEVOLUÇÃO"], SAIDA: ["NORMAL", "ACERTO"] };
+const guardarCtx = () => LS.set("sy_ctx", CTX);
+Som.ativo = OPC.som;
+
+/* ---------------------------------------------------------------------
+   Pistola (modo teclado/HID): os caracteres chegam em rajada e terminam com ENTER.
+   Fora de campos de texto tudo conta como leitura; dentro de um campo só uma rajada.
+   --------------------------------------------------------------------- */
+let buf = [], ultT = 0;
+const emCampo = el => el && el.matches && el.matches("input:not([type=checkbox]):not([type=file]),textarea,select");
+document.addEventListener("keydown", e => {
+  if (!$("#login").hidden) return;
+  const t = performance.now(), alvo = e.target, campo = emCampo(alvo);
+  if (e.key === "Enter"){
+    const txt = buf.map(b => b.ch).join("");
+    const rajada = buf.length >= 3 && buf.every((b, i) => i === 0 || b.t - buf[i - 1].t < 50);
+    buf = []; mostrarBuf();
+    if (campo){
+      if (!rajada){ if (alvo.id === "c-guia" || alvo.id === "c-obra") alvo.blur(); return; }
+      e.preventDefault();
+      if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
+      alvo.blur();
+    } else e.preventDefault();
+    if ($(".modal.on") && !campo) return;
+    if (txt.trim()) lido(txt); else if (pend && !campo && vista === "picar" && CTX.modo !== "ESCOLHER") confirmar();
+    return;
+  }
+  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){
+    if (campo && t - ultT > 80) buf = [];
+    buf.push({ ch: e.key, t }); ultT = t;
+    if (!campo){ e.preventDefault(); mostrarBuf(); }
+  } else if (!campo && e.key === "Backspace"){ e.preventDefault(); buf.pop(); mostrarBuf(); }
+  else if (!campo && e.key === "Escape"){ buf = []; mostrarBuf(); fecharModais(); }
+}, true);
+document.addEventListener("focusout", e => { if (emCampo(e.target)) buf = []; });
+function mostrarBuf(){ const el = $("#buf"); if (el) el.textContent = buf.map(b => b.ch).join(""); }
+
+function lido(txt){
+  const k = chave(txt);
+  if (k.startsWith("#")) return comando(k);
+  const lista = INDICE.get(k);
+  if (!lista){ som("erro"); toast("Código não encontrado: " + txt, true); return; }
+  if (lista.length > 1) return abrirProcura(k);
+  escolher(lista[0]);
+}
+function escolher(a){
+  fecharModais();
+  if (vista === "mapa") return Mapa.lido(a);
+  if (vista !== "picar") irPara("picar");
+  selecionar(a);
+}
+function comando(k){
+  if (k === "#ENTRADA" || k === "#SAIDA"){
+    if (pend && CTX.modo === "ESCOLHER") return confirmar(false, k.slice(1));   // no modo ESCOLHER o código de comando escolhe a direção
+    mudarModo(k.slice(1)); som("bip"); }
+  else if (k === "#ESCOLHER"){ mudarModo("ESCOLHER"); som("bip"); }
+  else if (k === "#CONFIRMAR"){ if (pend) confirmar(); }
+  else if (k === "#CANCELAR"){ pend = null; render(); som("bip"); }
+  else { som("erro"); toast("Comando desconhecido: " + k, true); }
+}
+
+/* ---------------------------------------------------------------------
+   Picagem
+   --------------------------------------------------------------------- */
+function selecionar(a){
+  if (pend && pend.art === a){ pend.qt = qtTxt(num(pend.qt || 0) + 1); pend.novo = true; }
+  else {
+    if (pend && CTX.modo === "ESCOLHER"){ som("erro"); toast(`Primeiro escolha ENTRADA ou SAÍDA para ${pend.art.c}`, true); return; }
+    if (pend && OPC.auto && num(pend.qt) > 0) confirmar(true);
+    pend = { art: a, qt: "1", novo: true };
+  }
+  som("bip"); render();
+}
+function confirmar(silencioso, direcao){
+  if (!pend) return;
+  const dir = direcao || CTX.modo; if (dir === "ESCOLHER") return;
+  const qt = num(pend.qt);
+  if (!(qt > 0)){ som("erro"); toast("Quantidade inválida", true); return; }
+  const ent = dir === "ENTRADA", livre = CTX.modo === "ESCOLHER";
+  const m = novoMovimento({ modo: dir, c: pend.art.c, d: pend.art.d, data: $("#c-data").value || hoje(), qt,
+    ref: ent ? CTX.refE : CTX.refS, tipo: livre ? "NORMAL" : ent ? CTX.tipoE : CTX.tipoS, obs: "" });
+  if (!silencioso){ som("ok"); toast(`✓ ${ent ? "+" : "−"}${fmt(qt)}  ${m.c}`); }
+  pend = null; render();
+}
+function teclaPad(k){
+  if (!pend) return;
+  if (k === "del"){ pend.qt = pend.novo ? "" : pend.qt.slice(0, -1); pend.novo = false; }
+  else if (k === ","){ if (pend.novo) pend.qt = "0"; if (!pend.qt.includes(",")) pend.qt += ","; pend.novo = false; }
+  else { pend.qt = (pend.novo || pend.qt === "0") ? k : pend.qt + k; pend.novo = false; }
+  if (pend.qt.length > 9) pend.qt = pend.qt.slice(0, 9);
+  render();
+}
+function somar(n){ if (!pend) return; pend.qt = qtTxt((pend.novo && pend.qt === "1" ? 0 : num(pend.qt || 0)) + n); pend.novo = true; render(); }
+function mudarModo(m){
+  CTX.modo = m; document.body.dataset.modo = m; guardarCtx();
+  $$(".modo button").forEach(b => b.classList.toggle("on", b.dataset.modo === m));
+  render();
+}
+const ILUSTRACAO = `<svg class="ilustr" viewBox="0 0 300 220" aria-hidden="true">
+  <rect x="38" y="40" width="190" height="122" rx="8" fill="#fff" stroke="#17191c" stroke-width="3"/>
+  <rect x="52" y="54" width="110" height="10" rx="2" fill="#cfcdc6"/><rect x="52" y="70" width="70" height="8" rx="2" fill="#e4e2dc"/>
+  <g fill="#17191c">${[0,6,9,14,18,20,26,31,34,38,43,47,50,55,60,63,68,72,77,80,86,90,95,99,104,108,112,118,121,126,130,135,140,144,148,152].map((x, i) => `<rect x="${54 + x}" y="88" width="${i % 3 ? 2 : 4}" height="44"/>`).join("")}</g>
+  <rect x="176" y="52" width="40" height="22" rx="3" fill="#f5c400" stroke="#17191c" stroke-width="2.5"/>
+  <rect class="laser" x="44" y="108" width="178" height="3" fill="#e0261b" opacity=".85"/>
+  <path d="M236 150l30-62c4-8 14-10 20-4l8 8c5 5 4 13-2 17l-40 36 6 34c1 6-4 11-10 11h-8c-5 0-9-4-9-9z" fill="#2b2f35"/>
+  <path d="M243 140l25-50" stroke="#f5c400" stroke-width="4" stroke-linecap="round"/>
+</svg>`;
+function textoLocal(a){ const e = a.loc && elemento(a.loc); return e ? e.codigo + (a.niv ? " · nível " + a.niv : "") : ""; }
+
+/* ---------------------------------------------------------------------
+   Render · picar
+   --------------------------------------------------------------------- */
+function render(){
+  const ent = CTX.modo === "ENTRADA", livre = CTX.modo === "ESCOLHER";
+  $("#w-guia").hidden = CTX.modo === "SAIDA"; $("#w-obra").hidden = ent; $("#c-tipo").hidden = livre;
+  if (document.activeElement !== $("#c-guia")) $("#c-guia").value = CTX.refE;
+  if (document.activeElement !== $("#c-obra")) $("#c-obra").value = CTX.refS;
+  $("#c-tipo").innerHTML = livre ? "" : TIPOS[CTX.modo].map(t => `<button data-tipo="${t}" class="${(ent ? CTX.tipoE : CTX.tipoS) === t ? "on" : ""}">${t}</button>`).join("");
+
+  const c = $("#cartao");
+  if (!pend){
+    c.innerHTML = `<div class="vazio"><div>
+        <h2>Pique o código de barras</h2>
+        <p>${livre ? "Indique a quantidade e escolha <b>Entrada</b> ou <b>Saída</b>." : `Cada leitura fica registada como <b>${ent ? "entrada" : "saída"}</b>.`} ${fmt(DB.artigos.length)} artigos na base de dados.</p>
+        <div class="buf" id="buf"></div></div>${ILUSTRACAO}</div>`;
+  } else {
+    const a = pend.art, s = stockEstimado(a), q = num(pend.qt) || 0, depois = ent ? s + q : s - q, loc = textoLocal(a), temMapa = a.loc && elemento(a.loc);
+    let cb = ""; try { cb = svgCodigo(chave(a.c)); } catch {}
+    c.innerHTML = `<button class="fechar" id="b-cancelar" title="Cancelar" aria-label="Cancelar">✕</button>
+      <div class="etiqueta ${temMapa ? "" : "sem-mapa"}"><div class="etq-corpo">
+        <div class="etq-topo"><div class="art-cod">${esc(a.c)}</div></div>
+        <div class="art-desc">${esc(a.d)}</div>
+        <div class="art-cb">${cb}</div>
+        <div class="art-meta">${loc ? `<span class="tag"><svg class="ic"><use href="#i-pin"/></svg>${esc(loc)}</span>` : `<span class="tag sem">Sem localização</span>`}
+          ${a.f ? `<span>Fornecedor <b>${esc(a.f)}</b></span>` : ""}${a.u ? `<span>Unidade <b>${esc(a.u)}</b></span>` : ""}${a.m ? `<span>Mínimo <b>${fmt(a.m)}</b></span>` : ""}</div>
+        <div class="numeros">
+          <div><div class="l">Stock atual</div><div class="n">${fmt(s)}</div></div>
+          ${livre ? "" : `<div class="seta">→</div><div><div class="l">Fica</div><div class="n" style="color:${depois < 0 ? "var(--erro)" : "inherit"}">${fmt(depois)}</div></div>`}
+          <div class="qtd"><div class="l">Quantidade${livre ? "" : ent ? " a entrar" : " a sair"}</div><div class="n">${livre ? "" : ent ? "+" : "−"}${esc(pend.qt || "0")}</div></div>
+        </div>
+        ${livre && OPC.neg && s - q < 0 ? `<div class="alerta">Se for uma saída, o stock fica negativo (${fmt(s - q)}).</div>` : ""}
+        ${!ent && !livre && OPC.neg && depois < 0 ? `<div class="alerta">O stock fica negativo. Confirme a quantidade ou se falta registar uma entrada.</div>` : ""}
+        ${!ent && !livre && a.m && depois < a.m && depois >= 0 ? `<div class="alerta">Fica abaixo do mínimo (${fmt(a.m)}) e passa a ENCOMENDAR.</div>` : ""}
+        <div class="buf" id="buf"></div>
+      </div>${temMapa ? `<div class="etq-mapa"><div class="l">Onde está</div>${Mapa.mini(a.loc)}</div>` : ""}</div>`;
+  }
+  const semQt = !pend || !(num(pend.qt) > 0);
+  $("#b-ok").disabled = $("#b-ent").disabled = $("#b-sai").disabled = semQt;
+  if (pend){ const s = stockEstimado(pend.art), q = num(pend.qt) || 0;
+    $("#b-ent-s").textContent = `stock fica ${fmt(s + q)}`; $("#b-sai-s").textContent = `stock fica ${fmt(s - q)}`; }
+  else { $("#b-ent-s").textContent = $("#b-sai-s").textContent = ""; }
+  $("#b-ok").textContent = ent ? "Confirmar entrada" : "Confirmar saída";
+
+  const ult = MOVS.slice(-6).reverse();
+  $("#ultimos").innerHTML = ult.length ? `<h3>Últimos registos neste tablet</h3>` + ult.map((m, i) => `
+    <div class="linha"><span class="t ${m.modo}">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span>
+      <span class="c">${esc(m.c)}</span><span class="d">${esc(m.d)}${m.ref ? " · " + esc(m.ref) : ""}</span>
+      <span class="q">${m.modo === "ENTRADA" ? "+" : "−"}${fmt(m.qt)}</span>${iconeSinc(m) || "<span></span>"}
+      ${i === 0 && podeAnular(m) ? `<button data-anular="${m.id}">Anular</button>` : "<span></span>"}</div>`).join("") : "";
+  renderEstado();
+}
+const podeAnular = m => !m.enviadoEm || Date.now() - m.ts < 14 * 60 * 1000;
+function iconeSinc(m){
+  if (D.modo !== "supabase" || !m.id) return "";
+  return m.erro ? `<span class="sinc-i erro" title="${esc(m.erro)}">erro</span>` : m.enviadoEm ? `<span class="sinc-i">✓ enviado</span>` : `<span class="sinc-i">por enviar</span>`;
+}
+function renderEstado(){
+  const el = $("#estado"), fila = porEnviar().length;
+  let cls = "", txt;
+  if (D.modo === "demo"){ cls = "demo"; txt = "Demonstração"; }
+  else if (D.aEnviar){ cls = "sinc"; txt = "A sincronizar…"; }
+  else if (!D.online){ cls = "off"; txt = fila ? `Sem ligação · ${fila} por enviar` : "Sem ligação"; }
+  else if (fila){ cls = "fila"; txt = `${fila} por enviar`; }
+  else txt = "Online";
+  el.className = "estado " + cls; el.innerHTML = `<span class="p"></span>${txt}`;
+  el.title = D.erroRede ? "Erro: " + D.erroRede : D.ultimaSinc ? "Última sincronização: " + new Date(D.ultimaSinc).toLocaleTimeString("pt-PT") : "";
+  $("#badge").hidden = !fila; $("#badge").textContent = fila;
+}
+D.aoMudar = () => { renderEstado(); if (vista === "picar") render(); };
+
+/* ---------------------------------------------------------------------
+   Movimentos
+   --------------------------------------------------------------------- */
+async function renderMovs(){
+  const dias = { hoje: 0, 7: 6, 30: 29 }[filtroMov];
+  const d = new Date(); d.setDate(d.getDate() - (dias || 0));
+  const desde = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  let lista;
+  if (filtroMov === "fila") lista = porEnviar();
+  else {
+    $("#mv-info").textContent = "A carregar…";
+    const r = await movimentosDesde(desde, true);
+    lista = r.lista; $("#mv-info").textContent = r.aviso || "";
+  }
+  const q = chave($("#mv-busca").value);
+  if (q) lista = lista.filter(m => chave(`${m.c} ${m.ref} ${m.d || ""}`).includes(q));
+  lista = lista.slice().sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.ts || 0) - (a.ts || 0));
+  const loc = new Map(MOVS.map(m => [m.id, m]));
+  $("#mv-info").textContent ||= `${lista.length} movimentos`;
+  $("#t-movs").innerHTML = !lista.length ? `<div class="vazio-tab">Sem movimentos.</div>` : `<table>
+    <tr><th></th><th>Data</th><th>Código</th><th>Descrição</th><th>Qtd</th><th>Guia / Obra</th><th>Tipo</th><th></th></tr>
+    ${lista.slice(0, 800).map(m => { const l = loc.get(m.id); const a = artigoPorCodigo(m.c); return `<tr class="${l?.erro ? "erro" : ""}">
+      <td><span class="t ${m.modo}">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span></td>
+      <td>${dataPT(m.data)}</td><td class="cod">${esc(m.c)}</td><td>${esc(m.d || a?.d || "")}</td><td class="n">${fmt(m.qt)}</td>
+      <td>${esc(m.ref)}</td><td>${esc(m.tipo)}</td>
+      <td style="white-space:nowrap">${l ? iconeSinc(l) + (l.erro ? ` <small>${esc(l.erro)}</small>` : "") + (podeAnular(l) ? ` <button class="btn" data-anular="${l.id}">Anular</button>` : "") : `<small class="muted">${m.origem === "excel" ? "carga inicial" : "outro tablet"}</small>`}</td></tr>`; }).join("")}
+  </table>`;
+}
+
+/* ---------------------------------------------------------------------
+   Exportar (plano B)
+   --------------------------------------------------------------------- */
+function linhasStock(){
+  const cab = ["CÓDIGO", "DESCRIÇÃO", "FORNECEDOR", "LOCALIZAÇÃO", "QT INICIAL (= stock atual)", "DATA STOCK INICIAL", "STOCK MÍNIMO", "VALOR UNIT. €", "INFO UNIDADE"];
+  const linhas = DB.artigos.map(a => [a.c, a.d, a.f, textoLocal(a).replace(" · nível ", "-N"), qtTxt(stockEstimado(a)), dataPT(hoje()), a.m ? qtTxt(a.m) : "", a.v ? qtTxt(a.v) : "", a.u]);
+  return [cab, ...linhas];
+}
+function exportarStock(){ baixarCSV(`stock_atual_${hoje()}.csv`, linhasStock()); }
+async function movsExport(modo){
+  const r = await movimentosDesde($("#x-desde").value || hoje(), $("#x-hist").checked);
+  $("#x-aviso").hidden = !r.aviso; $("#x-aviso").textContent = r.aviso || "";
+  return r.lista.filter(m => m.modo === modo).sort((a, b) => a.data.localeCompare(b.data) || (a.ts || 0) - (b.ts || 0));
+}
+async function exportarMovs(modo){
+  const l = await movsExport(modo);
+  if (!l.length) return toast("Não há " + (modo === "ENTRADA" ? "entradas" : "saídas") + " desde essa data", true);
+  const ent = modo === "ENTRADA";
+  const cab = ["CÓDIGO", "DESCRIÇÃO", "DATA", "QUANTIDADE", ent ? "G. TRANSPORTE" : "OBRA", ent ? "COD. ENTRADA" : "COD. SAÍDA", "OBSERVAÇÕES", "TIPO"];
+  baixarCSV(`${ent ? "entradas" : "saidas"}_desde_${$("#x-desde").value}.csv`,
+    [cab, ...l.map(m => [m.c, m.d || artigoPorCodigo(m.c)?.d || "", dataPT(m.data), qtTxt(m.qt), m.ref, m.doc || "", m.obs, m.tipo])]);
+}
+async function abrirCopiar(modo){
+  copiarLista = await movsExport(modo);
+  if (!copiarLista.length) return toast("Nada para copiar desde essa data", true);
+  $("#cp-tit").textContent = `Copiar ${copiarLista.length} ${modo === "ENTRADA" ? "entradas" : "saídas"} para a folha ${modo}`;
+  $("#m-copiar").classList.add("on");
+}
+
+/* ---------------------------------------------------------------------
+   Definições e artigos
+   --------------------------------------------------------------------- */
+function renderConfig(){
+  const sb = D.modo === "supabase";
+  $("#i-ligacao").innerHTML = sb ? `Ligado ao Supabase como <b>${esc(D.sessao.user.email)}</b>.`
+    : D.cfg.url ? "Supabase configurado, mas sem sessão iniciada (modo demonstração)." : "Modo demonstração: tudo fica guardado só neste tablet.";
+  $("#s-url").value = D.cfg.url || ""; $("#s-chave").value = D.cfg.chave || ""; $("#s-disp").value = D.cfg.dispositivo || "";
+  $("#b-sair").hidden = !D.sessao;
+  $("#i-dados").innerHTML = `<b>${DB.artigos.length}</b> artigos · ${LAYOUT.elementos.length} elementos no mapa · ` +
+    (DB.origem === "supabase" ? `lido do Supabase às ${new Date(DB.geradoEm).toLocaleTimeString("pt-PT")}` : DB.origem === "excel" ? `do ficheiro ${esc(DB.ficheiro)}` : "dados fictícios de demonstração");
+  $("#b-demo").hidden = sb;
+  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg;
+  $("#l-obras").innerHTML = (DB.obras || []).map(o => `<option value="${esc(o)}">`).join("");
+  renderArts();
+}
+function filtrar(q, lista = DB.artigos){
+  const t = chave(q).split(/\s+/).filter(Boolean);
+  return lista.filter(a => { const h = chave(`${a.c} ${a.d} ${a.f} ${textoLocal(a)}`); return t.every(p => h.includes(p)); });
+}
+function renderArts(){
+  const l = filtrar($("#a-busca").value).slice(0, 300);
+  $("#t-arts").innerHTML = `<table><tr><th>Código</th><th>Descrição</th><th>Fornecedor</th><th>Localização</th><th>Stock</th><th>Mín.</th></tr>
+    ${l.map(a => { const s = stockEstimado(a); return `<tr><td class="cod">${esc(a.c)}</td><td>${esc(a.d)}</td><td>${esc(a.f)}</td>
+      <td><button class="link" data-vermapa="${esc(a.c)}">${a.loc ? `<i class="tag-p">${esc(textoLocal(a))}</i>` : "definir"}</button></td>
+      <td class="n" style="color:${s < 0 ? "var(--erro)" : a.m && s < a.m ? "var(--saida)" : "inherit"}">${fmt(s)}</td><td class="n">${a.m ? fmt(a.m) : ""}</td></tr>`; }).join("")}</table>`;
+}
+/* ---------------------------------------------------------------------
+   Etiquetas
+   --------------------------------------------------------------------- */
+const COMANDOS = [["#ENTRADA", "ENTRADA"], ["#SAIDA", "SAÍDA"], ["#ESCOLHER", "MODO ESCOLHER"], ["#CONFIRMAR", "CONFIRMAR"], ["#CANCELAR", "CANCELAR"]];
+function etiquetasFiltradas(){
+  const f = $("#e-forn").value, l = $("#e-local").value;
+  return filtrar($("#e-busca").value).filter(a => (!f || a.f === f) && (!l || (l === "-" ? !a.loc : a.loc === l)));
+}
+function htmlEtiquetas(){
+  const cmd = $("#e-cmd").checked;
+  return (cmd ? COMANDOS.map(([c, t]) => `<div class="etq cmd"><div class="ed">${t}</div>${svgCodigo(c)}<div class="ec"><span>${c}</span></div></div>`).join("") : "")
+    + etiquetasFiltradas().map(a => { const loc = textoLocal(a).replace(" · nível ", "-N");
+      return `<div class="etq"><div class="ed">${esc(a.d)}</div>${svgCodigo(chave(a.c))}<div class="ec"><span>${esc(chave(a.c))}</span>${loc ? `<span class="el">${esc(loc)}</span>` : ""}</div></div>`; }).join("");
+}
+function renderEtiquetas(){
+  const forn = [...new Set(DB.artigos.map(a => a.f).filter(Boolean))].sort(), sf = $("#e-forn").value, sl = $("#e-local").value;
+  $("#e-forn").innerHTML = `<option value="">Todos os fornecedores</option>` + forn.map(f => `<option ${f === sf ? "selected" : ""}>${esc(f)}</option>`).join("");
+  const els = LAYOUT.elementos.filter(e => ["estante", "palete", "zona"].includes(e.tipo)).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt", { numeric: true }));
+  $("#e-local").innerHTML = `<option value="">Todas as localizações</option><option value="-" ${sl === "-" ? "selected" : ""}>Sem localização</option>` +
+    els.map(e => `<option value="${e.id}" ${e.id === sl ? "selected" : ""}>${esc(e.codigo)}</option>`).join("");
+  $("#e-total").textContent = etiquetasFiltradas().length + " etiquetas";
+  $("#e-prev").innerHTML = htmlEtiquetas();
+}
+function imprimir(){
+  const css = {
+    a4: `@page{size:A4;margin:0}#impressao{display:grid!important;grid-template-columns:repeat(3,70mm);grid-auto-rows:37.125mm}
+         .etq{border:0;border-radius:0;aspect-ratio:auto;padding:3mm 4mm;break-inside:avoid}`,
+    z5025: `@page{size:50mm 25mm;margin:0}.etq{width:50mm;height:25mm;border:0;border-radius:0;aspect-ratio:auto;padding:1.5mm 2.5mm;break-after:page}
+         .etq .ed{font-size:7pt}.etq .ec{font-size:8pt}`,
+    z10050: `@page{size:100mm 50mm;margin:0}.etq{width:100mm;height:50mm;border:0;border-radius:0;aspect-ratio:auto;padding:4mm 5mm;break-after:page}
+         .etq .ed{font-size:12pt;max-height:2.4em}.etq .ec{font-size:14pt}.etq svg{height:50%}`
+  }[$("#e-formato").value];
+  let st = $("#css-pagina"); if (!st){ st = document.createElement("style"); st.id = "css-pagina"; document.head.append(st); }
+  st.textContent = `@media print{${css}}`;
+  $("#impressao").innerHTML = htmlEtiquetas();
+  setTimeout(() => window.print(), 100);
+}
+
+/* ---------------------------------------------------------------------
+   Procura manual
+   --------------------------------------------------------------------- */
+function abrirProcura(q = ""){
+  $("#m-procurar").classList.add("on"); $("#m-busca").value = q; renderProcura();
+  setTimeout(() => $("#m-busca").focus(), 50);
+}
+function renderProcura(){
+  const l = filtrar($("#m-busca").value).slice(0, 60);
+  $("#m-res").innerHTML = l.map(a => `<button class="res" data-cod="${esc(a.c)}"><b>${esc(a.c)}</b><span>${esc(a.d)} · stock ${fmt(stockEstimado(a))}</span>${a.loc ? `<i class="tag-p">${esc(textoLocal(a))}</i>` : ""}</button>`).join("")
+    || `<div class="vazio-tab">Nada encontrado.</div>`;
+}
+function pergunta(txt, opt = {}){
+  return new Promise(ok => {
+    $("#dlg-txt").textContent = txt; const inp = $("#dlg-input");
+    inp.hidden = opt.valor === undefined; inp.value = opt.valor ?? "";
+    $("#dlg-sim").textContent = opt.sim || "OK"; $("#dlg-nao").hidden = !!opt.soOk;
+    $("#m-dlg").classList.add("on"); if (!inp.hidden) setTimeout(() => inp.focus(), 50);
+    const fim = r => { $("#m-dlg").classList.remove("on"); $("#dlg-sim").onclick = $("#dlg-nao").onclick = null; ok(r); };
+    $("#dlg-sim").onclick = () => fim(opt.valor === undefined ? true : inp.value);
+    $("#dlg-nao").onclick = () => fim(opt.valor === undefined ? false : null);
+  });
+}
+function fecharModais(){ $$(".modal.on").forEach(m => { if (m.id === "m-dlg") $("#dlg-nao").click(); else m.classList.remove("on"); }); }
+
+/* ---------------------------------------------------------------------
+   Navegação e eventos
+   --------------------------------------------------------------------- */
+async function irPara(v){
+  if (vista === "mapa" && v !== "mapa"){
+    if (LAYOUT._sujo && !await pergunta("O layout tem alterações por guardar. Sair mesmo assim? Ficam neste tablet até carregar em Guardar.", { sim: "Sair" })) return;
+    Mapa.atribuir = null;
+  }
+  vista = v;
+  $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.vista === v));
+  $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
+  if (v === "picar") render();
+  if (v === "movs") renderMovs();
+  if (v === "etiquetas") renderEtiquetas();
+  if (v === "config") renderConfig();
+  if (v === "mapa") Mapa.mostrar();
+  if (v === "exportar" && !$("#x-desde").value){ const d = new Date(); $("#x-desde").value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`; }
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button,[data-fechar]"); if (!b) return;
+  const d = b.dataset;
+  if (!b.closest(".modal, #mapa-painel")) b.blur();
+  try {
+    if (d.vista) irPara(d.vista);
+    else if (d.modo) mudarModo(d.modo);
+    else if (d.k) teclaPad(d.k);
+    else if (d.add) somar(+d.add);
+    else if (d.tipo){ CTX.modo === "ENTRADA" ? CTX.tipoE = d.tipo : CTX.tipoS = d.tipo; guardarCtx(); render(); }
+    else if (d.anular){ await anularMovimento(d.anular); render(); if (vista === "movs") renderMovs(); toast("Registo anulado"); }
+    else if (d.cod){ const a = artigoPorCodigo(d.cod); if (a){ if (b.closest("#mapa-res")){ $("#mapa-busca").value = ""; Mapa.lido(a); } else escolher(a); } }
+    else if (d.f){ filtroMov = d.f; $$("[data-f]").forEach(x => x.classList.toggle("on", x === b)); renderMovs(); }
+    else if (d.xmov) exportarMovs(d.xmov);
+    else if (d.xcop) abrirCopiar(d.xcop);
+    else if (d.vermapa){ const a = artigoPorCodigo(d.vermapa); irPara("mapa"); setTimeout(() => Mapa.lido(a), 50); }
+    else if (d.novo) Mapa.novo(d.novo);
+    else if (d.tirar){ const a = artigoPorCodigo(d.tirar); definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); }
+    else if (d.fechar !== undefined) fecharModais();
+    else switch (b.id){
+      case "b-ok": confirmar(); break;
+      case "b-ent": confirmar(false, "ENTRADA"); break;
+      case "b-sai": confirmar(false, "SAIDA"); break;
+      case "b-cancelar": pend = null; render(); break;
+      case "b-procurar": abrirProcura(); break;
+      case "b-ecra": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); break;
+      case "estado": if (D.modo === "supabase") sincronizar(); break;
+      case "x-stock": exportarStock(); break;
+      case "x-stock-cop": copiarTexto(linhasStock().map(r => r.join("\t")).join("\r\n")); break;
+      case "cp-1": copiarTexto(copiarLista.map(m => m.c).join("\r\n")); break;
+      case "cp-2": copiarTexto(copiarLista.map(m => [dataPT(m.data), qtTxt(m.qt), m.ref, m.doc || "", m.obs, m.tipo].join("\t")).join("\r\n")); break;
+      case "b-imprimir": imprimir(); break;
+      case "b-demo": if (await pergunta("Apagar os movimentos deste tablet e repor a demonstração?", { sim: "Repor" })){ repor_demo(); pend = null; renderConfig(); render(); } break;
+      case "b-s-guardar":
+        D.cfg = { url: $("#s-url").value.trim().replace(/\/+$/, ""), chave: $("#s-chave").value.trim(), dispositivo: $("#s-disp").value.trim() || "tablet" };
+        LS.set("sy_cfg", D.cfg); sessionStorage.removeItem("sy_demo"); location.reload(); break;
+      case "b-sair": if (porEnviar().length && !await pergunta("Há movimentos por enviar. Terminar sessão mesmo assim?", { sim: "Terminar" })) break;
+        await sair(); location.reload(); break;
+      case "b-lg-demo": sessionStorage.setItem("sy_demo", "1"); $("#login").hidden = true; break;
+      // mapa
+      case "b-editar-mapa": Mapa.editar = !Mapa.editar; Mapa.atribuir = null; Mapa.render(); Mapa.painel(); break;
+      case "b-guardar-mapa": await guardarLayout(); Mapa.painel(); som("ok"); toast("✓ Layout guardado"); break;
+      case "b-zoom-mais": { const s = $("#mapa-svg"); Mapa.zoom(1.3, s.clientWidth / 2, s.clientHeight / 2); break; }
+      case "b-zoom-menos": { const s = $("#mapa-svg"); Mapa.zoom(1 / 1.3, s.clientWidth / 2, s.clientHeight / 2); break; }
+      case "b-ajustar": Mapa.ajustar(); break;
+      case "b-at-ini": { const el = elemento(Mapa.sel); Mapa.atribuir = { el: el.id, nivel: el.niveis ? "1" : "", ultimos: [] }; Mapa.achado = null; Mapa.painel(); break; }
+      case "b-at-fim": Mapa.atribuir = null; Mapa.painel(); break;
+      case "b-el-rodar": case "b-el-dup": case "b-el-apagar": Mapa.acao(b.id); break;
+    }
+  } catch (err){ console.error(err); som("erro"); toast(err.message || String(err), true); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "at-nivel" && Mapa.atribuir) Mapa.atribuir.nivel = t.value;
+  else if (t.dataset.prop) Mapa.prop(t.dataset.prop, t.value);
+  else if (t.dataset.arm){ const v = num(t.value); if (v >= 5){ LAYOUT.armazem[t.dataset.arm] = v; Mapa.sujar(); Mapa.render(); } }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "mapa-busca"){
+    const q = t.value.trim();
+    $("#mapa-res").innerHTML = q ? filtrar(q).slice(0, 12).map(a => `<button class="res" data-cod="${esc(a.c)}"><b>${esc(a.c)}</b><span>${esc(a.d)}</span>${a.loc ? `<i class="tag-p">${esc(textoLocal(a))}</i>` : ""}</button>`).join("") : "";
+  } else if (t.dataset.prop === "codigo" || t.dataset.prop === "rotulo") Mapa.prop(t.dataset.prop, t.value);
+});
+$("#c-guia").addEventListener("input", e => { CTX.refE = e.target.value; guardarCtx(); });
+$("#c-obra").addEventListener("input", e => { CTX.refS = e.target.value; guardarCtx(); });
+$("#m-busca").addEventListener("input", renderProcura);
+$("#m-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#m-res .res"); if (r) r.click(); } });
+$("#mv-busca").addEventListener("input", () => renderMovs());
+$("#a-busca").addEventListener("input", renderArts);
+["#e-busca", "#e-forn", "#e-local", "#e-cmd"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
+["auto", "som", "neg"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
+$("#f-login").addEventListener("submit", async e => {
+  e.preventDefault(); $("#lg-erro").textContent = "";
+  try { await entrar($("#lg-email").value.trim(), $("#lg-pass").value); location.reload(); }
+  catch (err){ $("#lg-erro").textContent = /invalid/i.test(err.message) ? "Email ou palavra-passe errados." : err.message; }
+});
+
+/* manter o ecrã ligado; sincronizar quando volta a rede */
+async function acordado(){ try { await navigator.wakeLock?.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ acordado(); agendarEnvio(100); } });
+document.addEventListener("pointerdown", () => acordado(), { once: true });
+window.addEventListener("online", () => agendarEnvio(100));
+window.addEventListener("offline", () => { D.online = false; renderEstado(); });
+
+/* ---------------------------------------------------------------------
+   Arranque
+   --------------------------------------------------------------------- */
+(async () => {
+  await iniciarDados();
+  $("#c-data").value = hoje();
+  mudarModo(CTX.modo);
+  renderConfig();
+  if (D.sb && !D.sessao && !sessionStorage.getItem("sy_demo")) $("#login").hidden = false;
+  if (D.modo === "supabase"){ await sincronizar(); setInterval(() => sincronizar(), 30000); renderConfig(); render(); }
+})();
