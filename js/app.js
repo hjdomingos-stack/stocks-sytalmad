@@ -255,12 +255,22 @@ async function abrirCopiar(modo){
 /* ---------------------------------------------------------------------
    Definições e artigos
    --------------------------------------------------------------------- */
+let verAvancado = false;   // gestor carregou em "Avançado" (campos do Supabase visíveis)
 function renderConfig(){
   const sb = D.modo === "supabase";
   $("#i-ligacao").innerHTML = sb ? `Ligado ao Supabase como <b>${esc(D.sessao.user.email)}</b> · perfil <b>${D.gestor ? "gestor" : "operador"}</b>.`
     : D.cfg.url ? "Supabase configurado, mas sem sessão iniciada (modo demonstração)." : "Modo demonstração: tudo fica guardado só neste tablet.";
   $("#s-url").value = D.cfg.url || ""; $("#s-chave").value = D.cfg.chave || ""; $("#s-disp").value = D.cfg.dispositivo || "";
   $("#b-sair").hidden = !D.sessao;
+  /* Campos do Supabase: com a app ligada, o operador não os vê (evita estragar a ligação
+     sem querer) e o gestor só os vê ao carregar em "Avançado". Sem ligação (primeira vez,
+     config.js vazio ou modo demonstração) aparecem a todos, senão ninguém ligava a app. */
+  const verCampos = !sb || (D.gestor && verAvancado);
+  $("#w-ligacao").hidden = !verCampos;
+  $("#i-avancado").hidden = !(sb && verCampos);
+  $("#b-avancado").hidden = !sb || !D.gestor;
+  $("#b-avancado").textContent = verAvancado ? "Esconder avançado" : "Avançado";
+  $("#b-s-guardar").textContent = verCampos ? "Guardar e ligar" : "Guardar";
   $("#i-dados").innerHTML = `<b>${DB.artigos.length}</b> artigos · ${LAYOUT.elementos.length} elementos no mapa · ` +
     (DB.origem === "supabase" ? `lido do Supabase às ${new Date(DB.geradoEm).toLocaleTimeString("pt-PT")}` : DB.origem === "excel" ? `do ficheiro ${esc(DB.ficheiro)}` : "dados fictícios de demonstração");
   $("#b-demo").hidden = sb; $("#w-papel").hidden = sb; $("#o-papel").value = D.papel;
@@ -468,9 +478,15 @@ document.addEventListener("click", async e => {
       case "g-enc-csv": exportarEncomendas(); break;
       case "g-art-csv": exportarArtigos(); break;
       case "b-demo": if (await pergunta("Apagar os movimentos deste tablet e repor a demonstração?", { sim: "Repor" })){ repor_demo(); pend = null; renderConfig(); render(); } break;
-      case "b-s-guardar":
+      case "b-s-guardar": {
         D.cfg = { url: $("#s-url").value.trim().replace(/\/+$/, ""), chave: $("#s-chave").value.trim(), dispositivo: $("#s-disp").value.trim() || "tablet" };
-        LS.set("sy_cfg", D.cfg); sessionStorage.removeItem("sy_demo"); location.reload(); break;
+        /* No tablet só se guarda o URL/key se forem diferentes dos do js/config.js. Assim, se um
+           dia o config.js mudar (outro projeto), os tablets seguem-no sem ninguém lá mexer. */
+        const guardar = { dispositivo: D.cfg.dispositivo }, cfgOrig = window.CONFIG || {};
+        if (D.cfg.url !== (cfgOrig.SUPABASE_URL || "") || D.cfg.chave !== (cfgOrig.SUPABASE_ANON_KEY || "")){ guardar.url = D.cfg.url; guardar.chave = D.cfg.chave; }
+        LS.set("sy_cfg", guardar); sessionStorage.removeItem("sy_demo"); location.reload(); break;
+      }
+      case "b-avancado": verAvancado = !verAvancado; renderConfig(); break;
       case "b-sair": if (porEnviar().length && !await pergunta("Há movimentos por enviar. Terminar sessão mesmo assim?", { sim: "Terminar" })) break;
         await sair(); location.reload(); break;
       case "b-lg-demo": sessionStorage.setItem("sy_demo", "1"); $("#login").hidden = true; break;
@@ -547,5 +563,7 @@ window.addEventListener("offline", () => { D.online = false; renderEstado(); });
   aplicarPapel(); contarEncomendar();
   renderConfig();
   if (D.sb && !D.sessao && !sessionStorage.getItem("sy_demo")) $("#login").hidden = false;
+  // Link "Continuar em modo demonstração" no login: só com ?demo no endereço (ex.: …/?demo)
+  $("#b-lg-demo").hidden = !new URLSearchParams(location.search).has("demo");
   if (D.modo === "supabase"){ await sincronizar(); setInterval(() => sincronizar(), 30000); renderConfig(); render(); }
 })();
