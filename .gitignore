@@ -1,0 +1,5 @@
+# dados da fábrica: não vão para o repositório (público)
+local/
+*.xlsx
+*.xlsm
+*.csv
