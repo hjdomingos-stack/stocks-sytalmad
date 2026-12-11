@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#17191c">
 <title>SYTALMAD stocks</title>
-<meta name="claude:search" content="Aplicação de armazém para tablet: pica-se o código de barras de um artigo com uma pistola, indica-se a quantidade e regista-se a entrada ou a saída de stock. Tem mapa 2D do armazém com estantes e localização de cada artigo, lista de movimentos, impressão de etiquetas Code 128 e exportação CSV. Visual industrial com etiquetas amarelas de estante.">
+<meta name="claude:search" content="Aplicação de armazém para tablet: pica-se o código de barras de um artigo com uma pistola, indica-se a quantidade e regista-se a entrada ou a saída de stock. Tem mapa 2D do armazém com estantes e localização de cada artigo, lista de movimentos, impressão de etiquetas Code 128, exportação CSV e uma área de gestão só para gestores com artigos, encomendas abaixo do mínimo e análises. Visual industrial com etiquetas amarelas de estante.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/app.css">
@@ -26,6 +26,9 @@
   <symbol id="i-copiar" viewBox="0 0 24 24"><path d="M8 8h11v12H8zM5 16V4h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-lapis" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4v-8h16v8h-3M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cadeado" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-carrinho" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="9" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
 </svg>
 
 <header>
@@ -35,7 +38,9 @@
     <button data-vista="mapa"><svg class="ic"><use href="#i-mapa"/></svg><span>Mapa</span></button>
     <button data-vista="movs"><svg class="ic"><use href="#i-lista"/></svg><span>Movimentos</span><i class="badge" id="badge" hidden>0</i></button>
     <button data-vista="etiquetas"><svg class="ic"><use href="#i-etq"/></svg><span>Etiquetas</span></button>
+    <button data-vista="encomendas"><svg class="ic"><use href="#i-carrinho"/></svg><span>Encomendas</span><i class="badge" id="badge-enc" hidden>0</i></button>
     <button data-vista="exportar"><svg class="ic"><use href="#i-down"/></svg><span>Exportar</span></button>
+    <button data-vista="gestao" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-cadeado"/></svg><span>Gestão</span></button>
     <button data-vista="config" title="Definições"><svg class="ic"><use href="#i-def"/></svg><span>Definições</span></button>
   </nav>
   <button class="estado" id="estado" title="Sincronizar agora"></button>
@@ -84,7 +89,7 @@
   <!-- ===================== MAPA ===================== -->
   <section class="vista" id="v-mapa">
     <div class="barra">
-      <button class="btn" id="b-editar-mapa">Editar layout</button>
+      <button class="btn so-gestor" id="b-editar-mapa">Editar layout</button>
       <span id="mapa-ferr" class="grupo" hidden>
         <button class="btn" data-novo="estante">+ Estante</button>
         <button class="btn" data-novo="palete">+ Palete</button>
@@ -122,20 +127,101 @@
   <!-- ===================== ETIQUETAS ===================== -->
   <section class="vista" id="v-etiquetas">
     <div class="barra">
-      <input class="input" id="e-busca" placeholder="Filtrar por código ou descrição…">
-      <select class="input" id="e-forn"></select>
-      <select class="input" id="e-local"></select>
-      <select class="input" id="e-formato">
-        <option value="a4">A4 · 3×8 (70×37 mm)</option>
-        <option value="z5025">Zebra · 50×25 mm</option>
-        <option value="z10050">Zebra · 100×50 mm</option>
-      </select>
-      <label class="chip"><input type="checkbox" id="e-cmd" checked> Códigos de comando</label>
-      <span class="esp"></span>
-      <b id="e-total"></b>
-      <button class="btn pri" id="b-imprimir"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir</button>
+      <span class="grupo chips">
+        <button class="chip on" data-eaba="artigos">Etiquetas dos artigos</button>
+        <button class="chip" data-eaba="comandos">Folha de comandos</button>
+      </span>
     </div>
-    <div class="etiquetas" id="e-prev"></div>
+    <div class="e-aba" id="e-artigos">
+      <div class="explica">
+        <div class="etq exemplo" aria-hidden="true"></div>
+        <div><h2>Uma etiqueta por artigo</h2>
+          <p>Cola-se na caixa ou na prateleira do artigo. É a <b>mesma etiqueta para entradas e saídas</b>: depois de picar, escolhe-se no tablet se é entrada ou saída.</p>
+          <p class="muted">Escolha os artigos com os filtros e imprima em folhas A4 de etiquetas autocolantes ou numa impressora Zebra.</p></div>
+      </div>
+      <div class="barra">
+        <input class="input" id="e-busca" placeholder="Filtrar por código ou descrição…">
+        <select class="input" id="e-forn"></select>
+        <select class="input" id="e-local"></select>
+        <select class="input" id="e-formato">
+          <option value="a4">A4 · 3×8 (70×37 mm)</option>
+          <option value="z5025">Zebra · 50×25 mm</option>
+          <option value="z10050">Zebra · 100×50 mm</option>
+        </select>
+        <span class="esp"></span>
+        <b id="e-total"></b>
+        <button class="btn pri" id="b-imprimir"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir etiquetas</button>
+      </div>
+      <div class="etiquetas" id="e-prev"></div>
+    </div>
+    <div class="e-aba" id="e-comandos" hidden>
+      <div class="explica">
+        <div><h2>Folha de comandos (opcional)</h2>
+          <p>Não são etiquetas de artigos. É <b>uma folha A4</b> para colar ao lado do tablet: picar um destes códigos faz o mesmo que tocar no botão do ecrã, para o operador não largar a pistola.</p>
+          <p class="muted">Quem preferir tocar no ecrã não precisa dela.</p></div>
+        <div class="barra"><button class="btn pri" id="b-imprimir-cmd"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir folha A4</button></div>
+      </div>
+      <div class="folha-wrap"><div class="folha-cmd" id="cmd-prev"></div></div>
+    </div>
+  </section>
+
+  <!-- ===================== ENCOMENDAS ===================== -->
+  <section class="vista" id="v-encomendas">
+    <div class="g-resumo" id="g-enc-resumo"></div>
+    <div class="barra">
+      <span class="grupo chips">
+      <button class="chip on" data-genc="por">Por encomendar</button>
+      <button class="chip" data-genc="ja">Já encomendados</button>
+      <button class="chip" data-genc="todos">Todos</button>
+      </span>
+      <span class="esp"></span>
+      <button class="btn" id="g-enc-csv"><svg class="ic"><use href="#i-down"/></svg>Lista (CSV)</button>
+    </div>
+    <div id="g-enc-lista"></div>
+    <p class="muted nota" id="g-enc-nota"></p>
+  </section>
+
+  <!-- ===================== GESTÃO (só gestores) ===================== -->
+  <section class="vista" id="v-gestao">
+    <div class="barra">
+      <span class="grupo chips">
+        <button class="chip on" data-gaba="artigos">Artigos</button>
+        <button class="chip" data-gaba="analises">Análises</button>
+      </span>
+      <span class="esp"></span>
+      <span class="cadeado"><svg class="ic"><use href="#i-cadeado"/></svg>Só gestores</span>
+    </div>
+
+    <div class="g-aba" id="g-artigos">
+      <div class="barra">
+        <button class="btn pri" id="g-novo"><svg class="ic"><use href="#i-mais"/></svg>Novo artigo</button>
+        <input class="input" id="g-busca" placeholder="Procurar código, descrição, fornecedor…">
+        <span class="grupo chips" id="g-filtros">
+          <button class="chip on" data-gfil="todos">Todos</button>
+          <button class="chip" data-gfil="ENCOMENDAR">Abaixo do mínimo</button>
+          <button class="chip" data-gfil="NEGATIVO">Negativo</button>
+          <button class="chip" data-gfil="A ESGOTAR">Sem mínimo</button>
+          <button class="chip" data-gfil="parados">Parados</button>
+          <button class="chip" data-gfil="inativos">Inativos</button>
+        </span>
+        <span class="esp"></span>
+        <span class="muted" id="g-art-info"></span>
+        <button class="btn" id="g-art-csv"><svg class="ic"><use href="#i-down"/></svg>CSV</button>
+      </div>
+      <p class="muted nota">Pique um código com a pistola para abrir o artigo. Um código que não existe abre um artigo novo com esse código.</p>
+      <div class="scroll" id="g-art-tab"></div>
+    </div>
+
+    <div class="g-aba" id="g-analises" hidden>
+      <p class="alerta" id="g-an-aviso" hidden></p>
+      <div class="kpis" id="g-kpis"></div>
+      <div class="cols2 g-paineis">
+        <div class="info"><h2>Valor em stock por fornecedor</h2><div id="g-forn"></div></div>
+        <div class="info"><h2>Stock parado de maior valor</h2><p>Sem saídas há mais de 6 meses, ou nunca saiu.</p><div id="g-parado"></div></div>
+        <div class="info"><h2>Os 10 artigos mais usados</h2><p>Em unidades de saída, desde o início do histórico.</p><div id="g-top"></div></div>
+        <div class="info"><h2>Movimentos com código inexistente</h2><p>Vêm do histórico do Excel e não contam para o stock. Corrija criando o artigo ou fazendo o movimento no código certo.</p><div id="g-orfaos"></div></div>
+      </div>
+    </div>
   </section>
 
   <!-- ===================== EXPORTAR (plano B) ===================== -->
@@ -186,11 +272,10 @@
         <label class="opcao"><input type="checkbox" id="o-auto"> No modo Entrada ou Saída, picar outro artigo confirma o anterior</label>
         <label class="opcao"><input type="checkbox" id="o-som"> Sons</label>
         <label class="opcao"><input type="checkbox" id="o-neg"> Avisar quando uma saída deixa o stock negativo</label>
+        <label class="opcao" id="w-papel" hidden>Ver como <select class="input" id="o-papel"><option value="operador">Operador (armazém)</option><option value="gestor">Gestor</option></select></label>
         <div class="barra"><button class="btn" id="b-demo" hidden>Repor a demonstração</button></div>
       </div>
     </div>
-    <div class="barra topo"><h2>Artigos</h2><input class="input" id="a-busca" placeholder="Procurar artigo…"></div>
-    <div class="scroll" id="t-arts"></div>
   </section>
 </main>
 
@@ -221,6 +306,29 @@
   </div>
 </div></div>
 
+<div class="modal" id="m-artigo"><div class="caixa">
+  <div class="cab"><b id="ma-tit">Novo artigo</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <form class="corpo form-art" id="f-artigo" autocomplete="off">
+    <label class="campo-f larg"><span>Código (o do código de barras)</span><input id="ma-c" data-leitura maxlength="40" required placeholder="escreva ou pique com a pistola"></label>
+    <p class="aviso-campo" id="ma-c-aviso"></p>
+    <label class="campo-f larg"><span>Descrição</span><input id="ma-d" required maxlength="200"></label>
+    <label class="campo-f"><span>Fornecedor</span><input id="ma-f" list="l-forn"></label>
+    <label class="campo-f"><span>Unidade (info)</span><input id="ma-u" placeholder="ex.: caixa de 500"></label>
+    <label class="campo-f"><span>Stock mínimo</span><input id="ma-m" inputmode="decimal" placeholder="0 = sem mínimo"></label>
+    <label class="campo-f"><span>Valor unitário €</span><input id="ma-v" inputmode="decimal"></label>
+    <label class="campo-f so-novo"><span>Stock inicial</span><input id="ma-qi" inputmode="decimal" placeholder="0"></label>
+    <label class="campo-f so-novo"><span>Data do stock inicial</span><input id="ma-di" type="date"></label>
+    <label class="campo-f"><span>Localização</span><select id="ma-loc"></select></label>
+    <label class="campo-f"><span>Nível</span><input id="ma-niv" placeholder="ex.: 2"></label>
+    <label class="campo-f larg"><span>Observações</span><input id="ma-obs"></label>
+    <label class="opcao"><input type="checkbox" id="ma-je"> Já encomendado</label>
+    <label class="opcao so-edit"><input type="checkbox" id="ma-ativo"> Ativo (desmarque para tirar das listas sem apagar o histórico)</label>
+    <p class="muted larg so-edit" id="ma-info"></p>
+  </form>
+  <div class="pe"><span class="erro" id="ma-erro"></span><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ma-guardar">Guardar</button></div>
+</div></div>
+<datalist id="l-forn"></datalist>
+
 <div class="modal" id="m-dlg"><div class="caixa peq">
   <div class="corpo txt"><p id="dlg-txt"></p><input class="input" id="dlg-input" hidden></div>
   <div class="pe"><button class="btn" id="dlg-nao">Cancelar</button><button class="btn pri" id="dlg-sim">OK</button></div>
@@ -237,6 +345,7 @@
 <script src="js/demo.js"></script>
 <script src="js/dados.js"></script>
 <script src="js/mapa.js"></script>
+<script src="js/gestao.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

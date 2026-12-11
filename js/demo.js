@@ -1,7 +1,9 @@
 "use strict";
 /* Dados fictícios para o modo demonstração (não são os dados reais da fábrica). */
 function dadosDemo(){
-  const A = (c, d, f, s, m, v, loc, niv) => ({ c, d, f, s, m, v, loc, niv, u: "", e: "" });
+  let n = 0;
+  const A = (c, d, f, s, m, v, loc, niv) => ({ c, d, f, s, m, v, loc, niv, u: "", e: "", je: false, obs: "", qi: s, di: "2026-01-05",
+    ns: (n = (n * 7 + 5) % 23), qs: n * 3, cm: +(n * 0.4).toFixed(2), us: n ? "2026-11-" + pad2(1 + n % 28) : null, rot: s <= 0 ? "" : n ? "ATIVO" : "SEM SAÍDAS" });
   const artigos = [
     A("PAR3,5X13BEZ", "PARAFUSO 3,5X13 C/ BROCA CABEÇA EMBEBER ZINCADO (CX 1000)", "PARAFUSARIA SUL", 4200, 2000, .012, "d-e1", "1"),
     A("PAR3,9X19BQZ", "PARAFUSO 3,9X19 C/ BROCA CABEÇA QUEIJO ZINCADO (CX 1000)", "PARAFUSARIA SUL", 1500, 2000, .014, "d-e1", "1"),
@@ -52,10 +54,11 @@ function dadosDemo(){
   if (window.DADOS_DEMO){            // dados reais da carga inicial (só na pré-visualização privada)
     const R = window.DADOS_DEMO, porDesc = [["PARAFUSO", "d-e1"], ["BROCA", "d-e2"], ["SILICONE", "d-e3"], ["MANETE", "d-e4"], ["CHAPA", "d-p1"]];
     R.artigos.forEach(a => { const r = porDesc.find(([p]) => a.d.toUpperCase().startsWith(p)); if (r){ a.loc = r[1]; a.niv = r[1].includes("-e") ? String(1 + (a.c.length % 4)) : ""; } });
-    return { db: { artigos: R.artigos, obras: R.obras, geradoEm: Date.now(), origem: "demo-real" }, layout: { armazem: { largura: 30, profundidade: 20 }, elementos } };
+    return { db: { artigos: R.artigos, obras: R.obras, kpi: R.kpi, orfaos: R.orfaos, inativos: [], geradoEm: Date.now(), origem: "demo-real", versao: VERSAO_DEMO }, layout: { armazem: { largura: 30, profundidade: 20 }, elementos } };
   }
   return {
-    db: { artigos, obras: ["202600239", "202600258", "Oficina", "Manutenção"], geradoEm: Date.now(), origem: "demo" },
+    db: { artigos, obras: ["202600239", "202600258", "Oficina", "Manutenção"], inativos: [], geradoEm: Date.now(), origem: "demo", versao: VERSAO_DEMO,
+          kpi: { ult_saida: hoje(), dev90: 2, ace90: 1 }, orfaos: [] },
     layout: { armazem: { largura: 30, profundidade: 20 }, elementos }
   };
 }

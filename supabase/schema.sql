@@ -34,7 +34,6 @@ create table if not exists public.artigos (
   nivel              text,                        -- prateleira / nível dentro da estante
   unidade            text,
   stock_minimo       numeric not null default 0,
-  valor_unit         numeric not null default 0,
   qt_inicial         numeric not null default 0,
   data_stock_inicial date,
   ja_encomendado     boolean not null default false,
@@ -43,6 +42,31 @@ create table if not exists public.artigos (
   atualizado_em      timestamptz not null default now()
 );
 create index if not exists artigos_localizacao_idx on public.artigos (localizacao_id);
+
+-- ---------------------------------------------------------------------
+--  Perfis: 'operador' (armazém) ou 'gestor' (página Gestão, valores €,
+--  artigos novos, layout). Quem não tem linha aqui é operador.
+--  Para tornar alguém gestor (SQL Editor):
+--    insert into public.perfis (user_id, papel)
+--    select id, 'gestor' from auth.users where email = 'nome@empresa.pt'
+--    on conflict (user_id) do update set papel = excluded.papel;
+-- ---------------------------------------------------------------------
+create table if not exists public.perfis (
+  user_id   uuid primary key,
+  nome      text,
+  papel     text not null default 'operador' check (papel in ('operador','gestor')),
+  criado_em timestamptz not null default now()
+);
+create or replace function public.e_gestor() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.perfis where user_id = auth.uid() and papel = 'gestor')
+$$;
+
+-- Valores (€) ficam numa tabela à parte, que só os gestores leem.
+create table if not exists public.artigos_custos (
+  codigo     text primary key references public.artigos(codigo) on delete cascade,
+  valor_unit numeric not null default 0
+);
 
 -- ---------------------------------------------------------------------
 --  Movimentos (= folhas ENTRADA e SAIDA juntas)
@@ -97,7 +121,9 @@ on conflict (chave) do nothing;
 -- ---------------------------------------------------------------------
 --  Stock calculado (= colunas com fórmulas da folha STOCK)
 -- ---------------------------------------------------------------------
-create or replace view public.v_stock with (security_invoker = on) as
+drop view if exists public.v_movimentos_orfaos, public.v_stock;
+alter table public.artigos drop column if exists valor_unit;     -- versões antigas do esquema
+create view public.v_stock with (security_invoker = on) as
 with hist as (
   select greatest((max(data) - min(data)) / 30.44, 0) as meses,
          max(data) as ult_saida_geral
@@ -113,7 +139,7 @@ with hist as (
          max(data)       filter (where tipo = 'ENTRADA')                          as ultima_entrada
   from public.movimentos group by codigo
 ), s as (
-  select a.*, e.codigo as localizacao,
+  select a.*, c.valor_unit, e.codigo as localizacao,
          coalesce(m.entradas, 0)   as entradas,
          coalesce(m.saidas, 0)     as saidas,
          coalesce(m.devolucoes, 0) as devolucoes,
@@ -124,6 +150,7 @@ with hist as (
          a.qt_inicial + coalesce(m.entradas, 0) - coalesce(m.saidas, 0) as stock_atual
   from public.artigos a
   left join m on m.codigo = a.codigo
+  left join public.artigos_custos c on c.codigo = a.codigo      -- operadores: sem linhas (RLS) → valor vazio
   left join public.armazem_elementos e on e.id = a.localizacao_id
 )
 select s.*,
@@ -141,7 +168,7 @@ select s.*,
 from s cross join hist;
 
 -- Movimentos de códigos que não existem no STOCK (para corrigir)
-create or replace view public.v_movimentos_orfaos with (security_invoker = on) as
+create view public.v_movimentos_orfaos with (security_invoker = on) as
 select m.* from public.movimentos m
 where not exists (select 1 from public.artigos a where a.codigo = m.codigo);
 
@@ -151,18 +178,57 @@ where not exists (select 1 from public.artigos a where a.codigo = m.codigo);
 --  os criou. Correções fazem-se com um movimento contrário (como no Excel).
 -- ---------------------------------------------------------------------
 alter table public.artigos           enable row level security;
+alter table public.artigos_custos    enable row level security;
+alter table public.perfis            enable row level security;
 alter table public.movimentos        enable row level security;
 alter table public.armazem_elementos enable row level security;
 alter table public.definicoes        enable row level security;
 
-drop policy if exists artigos_todos on public.artigos;
-create policy artigos_todos on public.artigos for all to authenticated using (true) with check (true);
+-- Perfis: cada um vê o seu; gestores veem todos. Alterar só no SQL Editor.
+drop policy if exists perfis_ler on public.perfis;
+create policy perfis_ler on public.perfis for select to authenticated using (user_id = auth.uid() or public.e_gestor());
 
+-- Artigos: todos leem; criar/apagar só gestor. Operadores só mudam a localização e o "já encomendado".
+drop policy if exists artigos_todos on public.artigos;
+drop policy if exists artigos_ler on public.artigos;
+create policy artigos_ler on public.artigos for select to authenticated using (true);
+drop policy if exists artigos_criar on public.artigos;
+create policy artigos_criar on public.artigos for insert to authenticated with check (public.e_gestor());
+drop policy if exists artigos_apagar on public.artigos;
+create policy artigos_apagar on public.artigos for delete to authenticated using (public.e_gestor());
+drop policy if exists artigos_alterar on public.artigos;
+create policy artigos_alterar on public.artigos for update to authenticated using (true) with check (true);
+
+create or replace function public.artigos_protege() returns trigger
+language plpgsql as $$
+begin
+  new.atualizado_em := now();
+  if pg_trigger_depth() > 1 or public.e_gestor() then return new; end if;   -- gestor, ou outro trigger
+  if (to_jsonb(new) - 'localizacao_id' - 'nivel' - 'ja_encomendado' - 'atualizado_em')
+     <> (to_jsonb(old) - 'localizacao_id' - 'nivel' - 'ja_encomendado' - 'atualizado_em') then
+    raise exception 'Só um gestor pode alterar os dados do artigo %', old.codigo using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists artigos_protege on public.artigos;
+create trigger artigos_protege before update on public.artigos
+  for each row execute function public.artigos_protege();
+
+drop policy if exists custos_gestor on public.artigos_custos;
+create policy custos_gestor on public.artigos_custos for all to authenticated using (public.e_gestor()) with check (public.e_gestor());
+
+-- Layout do armazém: todos veem; só gestores alteram.
 drop policy if exists elementos_todos on public.armazem_elementos;
-create policy elementos_todos on public.armazem_elementos for all to authenticated using (true) with check (true);
+drop policy if exists elementos_ler on public.armazem_elementos;
+create policy elementos_ler on public.armazem_elementos for select to authenticated using (true);
+drop policy if exists elementos_gestor on public.armazem_elementos;
+create policy elementos_gestor on public.armazem_elementos for all to authenticated using (public.e_gestor()) with check (public.e_gestor());
 
 drop policy if exists definicoes_todos on public.definicoes;
-create policy definicoes_todos on public.definicoes for all to authenticated using (true) with check (true);
+drop policy if exists definicoes_ler on public.definicoes;
+create policy definicoes_ler on public.definicoes for select to authenticated using (true);
+drop policy if exists definicoes_gestor on public.definicoes;
+create policy definicoes_gestor on public.definicoes for all to authenticated using (public.e_gestor()) with check (public.e_gestor());
 
 drop policy if exists movimentos_ler on public.movimentos;
 create policy movimentos_ler on public.movimentos for select to authenticated using (true);
@@ -172,6 +238,22 @@ drop policy if exists movimentos_anular on public.movimentos;
 create policy movimentos_anular on public.movimentos for delete to authenticated
   using (criado_por = auth.uid() and criado_em > now() - interval '15 minutes');
 
-grant select, insert, update, delete on public.artigos, public.armazem_elementos, public.definicoes to authenticated;
+-- "Já encomendado" desliga-se sozinho quando uma entrada põe o stock no mínimo.
+create or replace function public.movimentos_encomenda_chegou() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.artigos a set ja_encomendado = false
+  where a.codigo = new.codigo and a.ja_encomendado
+    and a.qt_inicial + coalesce((select sum(case when m.tipo = 'ENTRADA' then m.quantidade else -m.quantidade end)
+                                 from public.movimentos m where m.codigo = a.codigo), 0) >= a.stock_minimo;
+  return null;
+end $$;
+drop trigger if exists movimentos_encomenda_chegou on public.movimentos;
+create trigger movimentos_encomenda_chegou after insert on public.movimentos
+  for each row when (new.tipo = 'ENTRADA' and new.origem <> 'excel') execute function public.movimentos_encomenda_chegou();
+
+revoke all on public.artigos, public.artigos_custos, public.perfis, public.armazem_elementos, public.definicoes, public.movimentos from anon;
+grant select, insert, update, delete on public.artigos, public.artigos_custos, public.armazem_elementos, public.definicoes to authenticated;
+grant select on public.perfis to authenticated;
 grant select, insert, delete on public.movimentos to authenticated;
 grant select on public.v_stock, public.v_movimentos_orfaos to authenticated;

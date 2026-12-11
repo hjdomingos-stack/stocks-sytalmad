@@ -67,10 +67,13 @@ def q(v):
 
 def gerar_sql(artigos, movs):
     out = ["-- Carga inicial gerada por ferramentas/excel_para_supabase.py", "begin;"]
-    cols = ["codigo", "descricao", "fornecedor", "qt_inicial", "data_stock_inicial", "stock_minimo", "valor_unit", "ja_encomendado", "unidade", "observacoes"]
+    cols = ["codigo", "descricao", "fornecedor", "qt_inicial", "data_stock_inicial", "stock_minimo", "ja_encomendado", "unidade", "observacoes"]
     out.append(f"insert into public.artigos ({', '.join(cols)}) values")
     out.append(",\n".join("(" + ", ".join(q(a[c]) for c in cols) + ")" for a in artigos))
     out.append("on conflict (codigo) do update set " + ", ".join(f"{c} = excluded.{c}" for c in cols[1:]) + ";")
+    out.append("insert into public.artigos_custos (codigo, valor_unit) values")
+    out.append(",\n".join(f"({q(a['codigo'])}, {q(a['valor_unit'])})" for a in artigos))
+    out.append("on conflict (codigo) do update set valor_unit = excluded.valor_unit;")
     mc = ["client_id", "tipo", "subtipo", "codigo", "data", "quantidade", "referencia", "cod_documento", "observacoes"]
     for i in range(0, len(movs), 1000):
         out.append(f"insert into public.movimentos ({', '.join(mc)}, origem) values")
@@ -79,23 +82,68 @@ def gerar_sql(artigos, movs):
     out.append("commit;")
     return "\n".join(out) + "\n"
 
+def resumo(artigos, movs, hoje=None):
+    """Os mesmos números da vista v_stock (para o modo demonstração)."""
+    hoje = hoje or dt.date.today()
+    ds = [m["data"] for m in movs if m["tipo"] == "SAIDA"]
+    d0, d1 = (dt.date.fromisoformat(min(ds)), dt.date.fromisoformat(max(ds))) if ds else (hoje, hoje)
+    meses = max((d1 - d0).days / 30.44, 0)
+    ag = {}
+    for m in movs:
+        g = ag.setdefault(m["codigo"], dict(ent=0, sai=0, dev=0, ns=0, us=None, ue=None))
+        if m["tipo"] == "ENTRADA":
+            g["ent"] += m["quantidade"]; g["ue"] = max(g["ue"] or m["data"], m["data"])
+            if m["subtipo"] == "DEVOLUÇÃO": g["dev"] += m["quantidade"]
+        else:
+            g["sai"] += m["quantidade"]; g["ns"] += 1; g["us"] = max(g["us"] or m["data"], m["data"])
+    lim = (hoje - dt.timedelta(days=90)).isoformat()
+    kpi = dict(ult_saida=d1.isoformat(),
+               dev90=sum(1 for m in movs if m["tipo"] == "ENTRADA" and m["subtipo"] == "DEVOLUÇÃO" and m["data"] >= lim),
+               ace90=sum(1 for m in movs if m["tipo"] == "SAIDA" and m["subtipo"] == "ACERTO" and m["data"] >= lim))
+    return ag, meses, d1, kpi
+
 def gerar_demo(artigos, movs):
-    soma = {}
-    for m in movs: soma[m["codigo"]] = soma.get(m["codigo"], 0) + (m["quantidade"] if m["tipo"] == "ENTRADA" else -m["quantidade"])
-    arts = [dict(c=a["codigo"], d=a["descricao"], f=a["fornecedor"] or "", loc=None, niv="", u=a["unidade"] or "",
-                 m=a["stock_minimo"], v=a["valor_unit"], s=round(a["qt_inicial"] + soma.get(a["codigo"], 0), 3), e="") for a in artigos]
+    ag, meses, d1, kpi = resumo(artigos, movs)
+    vazio = dict(ent=0, sai=0, dev=0, ns=0, us=None, ue=None)
+    arts = []
+    for a in artigos:
+        g = ag.get(a["codigo"], vazio); s = round(a["qt_inicial"] + g["ent"] - g["sai"], 3)
+        rot = "" if s <= 0 else "SEM SAÍDAS" if g["ns"] == 0 else "PARADO >6M" if (d1 - dt.date.fromisoformat(g["us"])).days > 180 else "ATIVO"
+        arts.append(dict(c=a["codigo"], d=a["descricao"], f=a["fornecedor"] or "", loc=None, niv="", u=a["unidade"] or "",
+                         m=a["stock_minimo"], v=a["valor_unit"], s=s, e="", je=a["ja_encomendado"], obs=a["observacoes"] or "",
+                         qi=a["qt_inicial"], di=a["data_stock_inicial"], ns=g["ns"], qs=round(g["sai"], 3),
+                         cm=round(max(0, g["sai"] - g["dev"]) / meses, 2) if meses else 0, us=g["us"], ue=g["ue"], rot=rot))
     obras = []
     for m in reversed(movs):
         if m["tipo"] == "SAIDA" and m["referencia"] and m["referencia"] not in obras: obras.append(m["referencia"])
         if len(obras) >= 40: break
-    return "window.DADOS_DEMO = " + json.dumps(dict(artigos=arts, obras=obras), ensure_ascii=False) + ";\n"
+    codigos = {a["codigo"] for a in artigos}
+    orfaos = [dict(c=m["codigo"], modo=m["tipo"], data=m["data"], qt=m["quantidade"], ref=m["referencia"] or "") for m in movs if m["codigo"] not in codigos]
+    return "window.DADOS_DEMO = " + json.dumps(dict(artigos=arts, obras=obras, kpi=kpi, orfaos=orfaos), ensure_ascii=False) + ";\n"
+
+def partes(sql, n):
+    """Divide o SQL em n ficheiros (o SQL Editor do Supabase não aceita ficheiros muito grandes)."""
+    corpo = sql.split("\n", 2)[2].rsplit("commit;", 1)[0]            # sem "-- ..." / "begin;" / "commit;"
+    blocos = [b + ";" for b in corpo.split(";\n") if b.strip()]
+    tam = sum(map(len, blocos)) / n; out, cur = [], []
+    for b in blocos:
+        cur.append(b)
+        if sum(map(len, cur)) >= tam and len(out) < n - 1: out.append(cur); cur = []
+    out.append(cur)
+    return [f"-- Carga inicial, parte {i} de {len(out)} (correr pela ordem)\nbegin;\n" + "\n".join(p) + "\ncommit;\n" for i, p in enumerate(out, 1)]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("excel"); ap.add_argument("--sql"); ap.add_argument("--demo")
+    ap.add_argument("--partes", type=int, default=1, help="dividir o SQL em N ficheiros (seed_1_de_N.sql …)")
     a = ap.parse_args()
     artigos, movs, avisos = ler(a.excel)
     for w in avisos: print("aviso:", w, file=sys.stderr)
     print(f"{len(artigos)} artigos, {sum(m['tipo'] == 'ENTRADA' for m in movs)} entradas, {sum(m['tipo'] == 'SAIDA' for m in movs)} saídas", file=sys.stderr)
-    if a.sql: open(a.sql, "w", encoding="utf-8").write(gerar_sql(artigos, movs))
+    if a.sql:
+        sql = gerar_sql(artigos, movs)
+        if a.partes > 1:
+            base = a.sql[:-4] if a.sql.endswith(".sql") else a.sql
+            for i, t in enumerate(partes(sql, a.partes), 1): open(f"{base}_{i}_de_{a.partes}.sql", "w", encoding="utf-8").write(t)
+        else: open(a.sql, "w", encoding="utf-8").write(sql)
     if a.demo: open(a.demo, "w", encoding="utf-8").write(gerar_demo(artigos, movs))

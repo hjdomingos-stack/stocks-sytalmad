@@ -16,6 +16,7 @@ const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.g
 const dataPT = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "";
 const num = s => parseFloat(String(s).replace(/\s/g, "").replace(",", "."));
 const fmt = n => (Math.round((+n || 0) * 1000) / 1000).toLocaleString("pt-PT");
+const euro = n => (+n || 0).toLocaleString("pt-PT", { style: "currency", currency: "EUR", maximumFractionDigits: (Math.abs(n) >= 1000 ? 0 : 2) });
 const qtTxt = n => String(Math.round((+n || 0) * 1000) / 1000).replace(".", ",");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID()

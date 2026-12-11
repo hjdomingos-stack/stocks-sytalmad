@@ -37,7 +37,7 @@ header{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(
 .brand b{font-weight:800;font-size:21px;letter-spacing:.02em}
 .brand span{font-weight:600;font-size:16px;color:var(--amarelo)}
 nav{display:flex;gap:2px;flex:1;overflow-x:auto;scrollbar-width:none}
-nav button{display:flex;align-items:center;gap:7px;padding:10px 12px;border-radius:8px;color:#c9ccd1;font-weight:600;position:relative;white-space:nowrap}
+nav button{flex:none;display:flex;align-items:center;gap:7px;padding:10px 12px;border-radius:8px;color:#c9ccd1;font-weight:600;position:relative;white-space:nowrap}
 nav button:hover{color:#fff}
 nav button.on{background:#2b2f35;color:#fff;box-shadow:inset 0 -3px 0 var(--amarelo)}
 .badge{position:absolute;top:3px;left:24px;background:var(--amarelo);color:var(--ink);font:800 11px/1 var(--txt);font-style:normal;border-radius:9px;padding:3px 6px}
@@ -224,8 +224,80 @@ tr.erro td{background:#fdecea}
 .etq .ec{font:700 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .etq .ec span:only-child{margin:auto}
 .etq .el{font:800 13px/1 "Barlow Semi Condensed",sans-serif;background:#000;color:#fff;padding:2px 4px;border-radius:2px}
-.etq.cmd{box-shadow:inset 0 0 0 2px #000}
-.etq.cmd .ed{font:800 16px/1 "Barlow Semi Condensed",sans-serif;text-align:center}
+
+.e-aba .explica,.e-aba>.explica{display:flex;gap:22px;align-items:center;background:var(--papel);border-radius:12px;box-shadow:0 0 0 1px var(--linha);padding:18px 20px;margin-bottom:14px;flex-wrap:wrap}
+.explica h2{font-size:26px}
+.explica p{margin:8px 0 0;color:var(--ink2);max-width:640px}
+.explica>div:not(.etq){flex:1 1 320px}
+.etq.exemplo{width:230px;flex:none;box-shadow:0 0 0 1px var(--linha),0 6px 16px rgba(0,0,0,.12);transform:rotate(-2deg)}
+.folha-wrap{overflow:auto;padding:6px 0 20px}
+.folha-cmd{background:#fff;width:min(210mm,100%);margin:0 auto;padding:16mm 14mm;box-shadow:0 0 0 1px var(--linha),0 10px 30px rgba(0,0,0,.12)}
+.fc-cab{font:700 22px var(--disp);border-bottom:3px solid #000;padding-bottom:6px}
+.fc-int{margin:8px 0 14px;color:#333}
+.fc-l{display:grid;grid-template-columns:75mm minmax(0,1fr);gap:8mm;align-items:center;padding:5mm 0;border-bottom:1px dashed #999;break-inside:avoid}
+.fc-cb svg{width:100%;height:22mm;display:block}
+.fc-t{font:800 30px/1 var(--disp);letter-spacing:.02em}
+.fc-l p{margin:6px 0 0;font-size:15px;color:#222}
+
+/* ---------- encomendas ---------- */
+.g-resumo{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.g-resumo>div{background:var(--papel);border-radius:10px;box-shadow:0 0 0 1px var(--linha);padding:12px 16px;color:var(--ink2)}
+.g-resumo b{display:block;font:800 30px/1.05 var(--disp);color:var(--ink)}
+.forn{margin-bottom:18px}
+.forn-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.forn-cab h2{font-size:24px}
+td.falta{color:var(--saida)}
+tr.je td{background:#f6f6f3;color:var(--ink2)}
+th.n{text-align:right}
+.interruptor{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:8px 12px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--linha);font-weight:600;font-size:14px}
+.interruptor i{width:30px;height:18px;border-radius:9px;background:#cfcdc6;position:relative;flex:none}
+.interruptor i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.interruptor.on{box-shadow:inset 0 0 0 1.5px var(--entrada);color:var(--entrada)}
+.interruptor.on i{background:var(--entrada)}
+.interruptor.on i::after{left:14px}
+.nota{font-size:14px;margin:10px 2px}
+.chip .badge{position:static;margin-left:2px}
+
+/* ---------- gestão ---------- */
+body:not(.gestor) .so-gestor{display:none!important}
+.cadeado{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-weight:600;font-size:14px}
+.t-art th button{font:inherit;color:inherit;padding:0;white-space:nowrap}
+tr[data-gart]{cursor:pointer}
+tr[data-gart]:hover td{background:#fffbe6}
+.est{display:inline-block;font:700 12px/1 var(--txt);padding:4px 7px;border-radius:5px;white-space:nowrap;background:#e9efe9;color:#1d5e36}
+.est-NEGATIVO{background:#fdecea;color:var(--erro)}
+.est-ENCOMENDAR{background:var(--saida-s);color:#9a3412}
+.est-A-ESGOTAR{background:#ecebe6;color:var(--ink2)}
+.est-enc{background:#e3eef7;color:#1f4f7a}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--papel);border-radius:12px;box-shadow:0 0 0 1px var(--linha);padding:14px 16px;border-top:5px solid var(--linha)}
+.kpi.atencao{border-top-color:var(--saida)}
+.kpi.mau{border-top-color:var(--erro)}
+.kpi .n{font:800 34px/1.05 var(--disp);font-variant-numeric:tabular-nums}
+.kpi .kt{font-weight:700;margin-top:4px}
+.kpi .ks{color:var(--ink2);font-size:14px}
+.g-paineis .info h2{font-size:22px;margin-bottom:10px}
+.g-paineis table{font-size:14px}
+.g-paineis td,.g-paineis th{padding:7px 8px}
+.g-paineis .cod{font-family:var(--disp);font-size:16px}
+.barras{display:flex;flex-direction:column;gap:4px}
+.barra-l{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;padding:3px 2px;border-radius:6px}
+.barra-l:hover{background:#f4f3ef}
+.barra-l .r{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barra-l .trilho{height:12px}
+.barra-l .trilho i{display:block;height:100%;background:var(--livre);border-radius:0 4px 4px 0}
+.barra-l .v{text-align:right;font:700 15px var(--disp);font-variant-numeric:tabular-nums}
+.ok-txt{color:var(--entrada);font-weight:600}
+
+/* ---------- formulário de artigo ---------- */
+.form-art{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;padding:6px 18px 14px;overflow:auto}
+.form-art .larg,.form-art .opcao,.form-art .aviso-campo{grid-column:1/-1}
+.form-art .campo-f{margin:6px 0}
+.form-art input[readonly]{background:#f4f3ef;color:var(--ink2)}
+.aviso-campo{margin:-2px 0 4px;color:var(--ink2);font-size:14px}
+.aviso-campo:empty{display:none}
+.modal .pe .erro{color:var(--erro);font-weight:600;margin-right:auto;align-self:center}
+.modal .cab .esp{flex:1}
 
 /* ---------- login / modal / aviso ---------- */
 .ecra-login{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:40;padding:20px}
@@ -257,7 +329,7 @@ tr.erro td{background:#fdecea}
 
 #impressao{display:none}
 @media (prefers-reduced-motion:reduce){.ilustr .laser,.estado.sinc .p,#mapa-svg .el.achado .anel{animation:none}}
-@media (max-width:1100px){
+@media (max-width:1400px){
   nav button span{display:none}
   nav button.on span{display:inline}
 }
@@ -282,6 +354,8 @@ tr.erro td{background:#fdecea}
   .linha .d{display:none}
   table{font-size:13px}th,td{padding:8px 6px}
   .input{min-width:0;flex:1 1 100%}
+  .form-art{grid-template-columns:minmax(0,1fr)}
+  .fc-l{grid-template-columns:minmax(0,1fr)}
 }
 @media print{
   body>*:not(#impressao){display:none!important}

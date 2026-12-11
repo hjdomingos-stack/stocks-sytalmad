@@ -8,7 +8,7 @@
 const D = {
   cfg: Object.assign({ url: "", chave: "", dispositivo: "tablet" }, window.CONFIG
     ? { url: CONFIG.SUPABASE_URL, chave: CONFIG.SUPABASE_ANON_KEY } : {}, LS.get("sy_cfg", {})),
-  sb: null, sessao: null, modo: "demo",
+  sb: null, sessao: null, modo: "demo", papel: "operador",
   online: navigator.onLine, aEnviar: false, erroRede: null, ultimaSinc: null,
   aoMudar: () => {}
 };
@@ -24,7 +24,9 @@ function indexar(){
   for (const a of DB.artigos){ const k = chave(a.c); if (!INDICE.has(k)) INDICE.set(k, []); INDICE.get(k).push(a); }
   for (const e of LAYOUT.elementos) POR_ID.set(e.id, e);
 }
-const artigoPorCodigo = c => DB.artigos.find(a => a.c === c);
+const artigoPorCodigo = c => DB.artigos.find(a => a.c === c) || (DB.inativos || []).find(a => a.c === c);
+const VERSAO_DEMO = 2;
+Object.defineProperty(D, "gestor", { get: () => D.papel === "gestor" });
 const elemento = id => POR_ID.get(id);
 
 /* Stock = valor do Excel/servidor no momento da última leitura + movimentos deste tablet
@@ -51,8 +53,9 @@ async function iniciarDados(){
   D.modo = D.sb && D.sessao ? "supabase" : "demo";
   DB = LS.get(K("db"), null); LAYOUT = LS.get(K("layout"), null);
   MOVS = LS.get(K("movs"), []); ART_PEND = LS.get(K("artpend"), {});
-  if (D.modo === "demo" && (!DB || (window.DADOS_DEMO && DB.origem !== "demo-real"))){ const d = dadosDemo(); DB = d.db; LAYOUT = d.layout; MOVS = []; guardarLocal(); }
+  if (D.modo === "demo" && (!DB || DB.versao !== VERSAO_DEMO || (window.DADOS_DEMO && DB.origem !== "demo-real"))){ const d = dadosDemo(); DB = d.db; LAYOUT = d.layout; MOVS = []; guardarLocal(); }
   DB = DB || { artigos: [], obras: [], geradoEm: 0 };
+  D.papel = D.modo === "demo" ? LS.get("sy_demo_papel", "gestor") : LS.get("sy_papel", "operador");
   LAYOUT = LAYOUT || { armazem: { largura: 40, profundidade: 25 }, elementos: [] };
   indexar();
 }
@@ -63,7 +66,12 @@ async function entrar(email, pass){
   const { error } = await D.sb.auth.signInWithPassword({ email, password: pass });
   if (error) throw error;
 }
-async function sair(){ if (D.sb) await D.sb.auth.signOut(); }
+async function sair(){ if (D.sb) await D.sb.auth.signOut(); LS.set("sy_papel", "operador"); }
+async function lerPapel(){
+  const { data, error } = await D.sb.from("perfis").select("papel").eq("user_id", D.sessao.user.id).maybeSingle();
+  if (error) throw error;
+  D.papel = data?.papel || "operador"; LS.set("sy_papel", D.papel);
+}
 
 /* ---------------------------------------------------------------------
    Movimentos
@@ -71,6 +79,8 @@ async function sair(){ if (D.sb) await D.sb.auth.signOut(); }
 function novoMovimento(m){
   m.id = uid(); m.ts = Date.now(); m.enviadoEm = null; m.erro = null;
   MOVS.push(m);
+  const art = m.modo === "ENTRADA" && artigoPorCodigo(m.c);           // a encomenda chegou: sai da lista
+  if (art && art.je && stockEstimado(art) >= art.m){ art.je = false; LS.set(K("db"), DB); }
   if (MOVS.length > 3000){ const enviados = MOVS.filter(x => x.enviadoEm); MOVS = MOVS.filter(x => !x.enviadoEm).concat(enviados.slice(-2000)).sort((a, b) => a.ts - b.ts); }
   guardarMovs(); agendarEnvio();
   return m;
@@ -117,6 +127,7 @@ async function sincronizar(){
       delete ART_PEND[codigo];
     }
     LS.set(K("artpend"), ART_PEND);
+    await lerPapel();
     await carregarServidor();
     D.online = true; D.erroRede = null; D.ultimaSinc = Date.now();
   } catch (e){
@@ -136,18 +147,23 @@ async function todas(fq){
 async function carregarServidor(){
   const t0 = Date.now();
   const [stock, elementos, defs, obras] = await Promise.all([
-    todas(() => D.sb.from("v_stock").select("codigo,descricao,fornecedor,localizacao_id,nivel,unidade,stock_minimo,valor_unit,stock_atual,estado,ativo").order("codigo")),
+    todas(() => D.sb.from("v_stock").select("codigo,descricao,fornecedor,localizacao_id,nivel,unidade,stock_minimo,valor_unit,stock_atual,estado,ativo," +
+      "ja_encomendado,observacoes,qt_inicial,data_stock_inicial,n_saidas,saidas,consumo_mes,ultima_saida,ultima_entrada,rotacao").order("codigo")),
     todas(() => D.sb.from("armazem_elementos").select("*").order("codigo")),
     D.sb.from("definicoes").select("valor").eq("chave", "armazem").maybeSingle(),
     D.sb.from("movimentos").select("referencia").eq("tipo", "SAIDA").not("referencia", "is", null).order("id", { ascending: false }).limit(400)
   ]);
   if (defs.error) throw defs.error;
+  const conv = a => {
+    const p = ART_PEND[a.codigo] || {};
+    return { c: a.codigo, d: a.descricao, f: a.fornecedor || "", loc: p.localizacao_id !== undefined ? p.localizacao_id : a.localizacao_id,
+      niv: p.nivel !== undefined ? p.nivel : (a.nivel || ""), u: a.unidade || "", m: +a.stock_minimo || 0, v: +a.valor_unit || 0, s: +a.stock_atual || 0, e: a.estado,
+      je: !!a.ja_encomendado, obs: a.observacoes || "", qi: +a.qt_inicial || 0, di: a.data_stock_inicial, ns: +a.n_saidas || 0, qs: +a.saidas || 0,
+      cm: +a.consumo_mes || 0, us: a.ultima_saida, ue: a.ultima_entrada, rot: a.rotacao || "" };
+  };
   DB = {
-    artigos: stock.filter(a => a.ativo !== false).map(a => {
-      const p = ART_PEND[a.codigo] || {};
-      return { c: a.codigo, d: a.descricao, f: a.fornecedor || "", loc: p.localizacao_id !== undefined ? p.localizacao_id : a.localizacao_id,
-        niv: p.nivel !== undefined ? p.nivel : (a.nivel || ""), u: a.unidade || "", m: +a.stock_minimo || 0, v: +a.valor_unit || 0, s: +a.stock_atual || 0, e: a.estado };
-    }),
+    artigos: stock.filter(a => a.ativo !== false).map(conv),
+    inativos: stock.filter(a => a.ativo === false).map(conv),
     obras: [...new Set((obras.data || []).map(o => o.referencia))].slice(0, 40),
     geradoEm: t0, origem: "supabase"
   };
@@ -207,4 +223,57 @@ async function movimentosDesde(desde, incluirExcel){
   } catch (e){
     return { lista: locais, aviso: "Sem ligação ao Supabase: exportados só os movimentos feitos neste tablet." };
   }
+}
+
+/* ---------------------------------------------------------------------
+   Gestão (só gestores; no Supabase as regras de segurança confirmam o perfil)
+   --------------------------------------------------------------------- */
+function precisaLigacao(){ if (D.modo === "supabase" && !D.online) throw new Error("Sem ligação ao Supabase. Tente de novo quando houver rede."); }
+
+/* dados: { c, d, f, u, m, v, qi, di, loc, niv, obs, je, ativo } */
+async function guardarArtigo(x, novo){
+  if (!D.gestor) throw new Error("Só um gestor pode criar ou alterar artigos.");
+  precisaLigacao();
+  if (D.modo === "supabase"){
+    const linha = { descricao: x.d, fornecedor: x.f || null, unidade: x.u || null, stock_minimo: x.m || 0, observacoes: x.obs || null,
+      ativo: x.ativo !== false, ja_encomendado: !!x.je, localizacao_id: x.loc || null, nivel: x.niv || null };
+    const r = novo
+      ? await D.sb.from("artigos").insert({ codigo: x.c, qt_inicial: x.qi || 0, data_stock_inicial: x.di || hoje(), ...linha })
+      : await D.sb.from("artigos").update(linha).eq("codigo", x.c);
+    if (r.error) throw new Error(r.error.code === "23505" ? "Já existe um artigo com o código " + x.c : r.error.message);
+    const r2 = await D.sb.from("artigos_custos").upsert({ codigo: x.c, valor_unit: x.v || 0 });
+    if (r2.error) throw r2.error;
+    delete ART_PEND[x.c]; LS.set(K("artpend"), ART_PEND);
+    await carregarServidor();
+    return;
+  }
+  DB.inativos = DB.inativos || [];
+  let a = artigoPorCodigo(x.c);
+  if (novo){ a = { c: x.c, s: x.qi || 0, qi: x.qi || 0, di: x.di || hoje(), ns: 0, qs: 0, cm: 0, rot: (x.qi || 0) > 0 ? "SEM SAÍDAS" : "", e: "" }; DB.artigos.push(a); }
+  Object.assign(a, { d: x.d, f: x.f || "", u: x.u || "", m: x.m || 0, v: x.v || 0, loc: x.loc || null, niv: x.niv || "", obs: x.obs || "", je: !!x.je });
+  DB.artigos = DB.artigos.filter(y => y !== a); DB.inativos = DB.inativos.filter(y => y !== a);
+  (x.ativo === false ? DB.inativos : DB.artigos).push(a);
+  DB.artigos.sort((p, q) => p.c.localeCompare(q.c));
+  guardarLocal(); indexar();
+}
+async function marcarEncomendado(lista, valor){
+  precisaLigacao();
+  if (D.modo === "supabase"){
+    const { error } = await D.sb.from("artigos").update({ ja_encomendado: valor }).in("codigo", lista.map(a => a.c));
+    if (error) throw error;
+  }
+  lista.forEach(a => { a.je = valor; }); guardarLocal();
+}
+/* Indicadores que precisam dos movimentos todos */
+async function lerIndicadores(){
+  if (D.modo !== "supabase") return { ...(DB.kpi || {}), orfaos: DB.orfaos || [] };
+  const d = new Date(); d.setDate(d.getDate() - 90);
+  const d90 = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const conta = (tipo, sub) => D.sb.from("movimentos").select("id", { count: "exact", head: true }).eq("tipo", tipo).eq("subtipo", sub).gte("data", d90);
+  const [dev, ace, ult, orf] = await Promise.all([conta("ENTRADA", "DEVOLUÇÃO"), conta("SAIDA", "ACERTO"),
+    D.sb.from("movimentos").select("data").eq("tipo", "SAIDA").order("data", { ascending: false }).limit(1).maybeSingle(),
+    D.sb.from("v_movimentos_orfaos").select("codigo,tipo,data,quantidade,referencia").order("data", { ascending: false }).limit(500)]);
+  for (const r of [dev, ace, ult, orf]) if (r.error) throw r.error;
+  return { dev90: dev.count, ace90: ace.count, ult_saida: ult.data?.data,
+    orfaos: orf.data.map(m => ({ c: m.codigo, modo: m.tipo, data: m.data, qt: +m.quantidade, ref: m.referencia || "" })) };
 }

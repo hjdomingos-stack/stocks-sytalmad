@@ -26,6 +26,7 @@ document.addEventListener("keydown", e => {
     if (campo){
       if (!rajada){ if (alvo.id === "c-guia" || alvo.id === "c-obra") alvo.blur(); return; }
       e.preventDefault();
+      if (alvo.dataset.leitura !== undefined){ alvo.value = alvo.value.trim(); alvo.dispatchEvent(new Event("input", { bubbles: true })); return; }   // campo que recebe o código lido
       if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
       alvo.blur();
     } else e.preventDefault();
@@ -47,13 +48,16 @@ function lido(txt){
   const k = chave(txt);
   if (k.startsWith("#")) return comando(k);
   const lista = INDICE.get(k);
-  if (!lista){ som("erro"); toast("Código não encontrado: " + txt, true); return; }
+  if (!lista){
+    if (vista === "gestao" && D.gestor){ som("bip"); return abrirArtigo(null, txt.trim()); }
+    som("erro"); toast("Código não encontrado: " + txt, true); return; }
   if (lista.length > 1) return abrirProcura(k);
   escolher(lista[0]);
 }
 function escolher(a){
   fecharModais();
   if (vista === "mapa") return Mapa.lido(a);
+  if (vista === "gestao"){ som("bip"); return abrirArtigo(a); }
   if (vista !== "picar") irPara("picar");
   selecionar(a);
 }
@@ -184,7 +188,7 @@ function renderEstado(){
   el.title = D.erroRede ? "Erro: " + D.erroRede : D.ultimaSinc ? "Última sincronização: " + new Date(D.ultimaSinc).toLocaleTimeString("pt-PT") : "";
   $("#badge").hidden = !fila; $("#badge").textContent = fila;
 }
-D.aoMudar = () => { renderEstado(); if (vista === "picar") render(); };
+D.aoMudar = () => { renderEstado(); aplicarPapel(); contarEncomendar(); if (vista === "picar") render(); };
 
 /* ---------------------------------------------------------------------
    Movimentos
@@ -249,41 +253,47 @@ async function abrirCopiar(modo){
    --------------------------------------------------------------------- */
 function renderConfig(){
   const sb = D.modo === "supabase";
-  $("#i-ligacao").innerHTML = sb ? `Ligado ao Supabase como <b>${esc(D.sessao.user.email)}</b>.`
+  $("#i-ligacao").innerHTML = sb ? `Ligado ao Supabase como <b>${esc(D.sessao.user.email)}</b> · perfil <b>${D.gestor ? "gestor" : "operador"}</b>.`
     : D.cfg.url ? "Supabase configurado, mas sem sessão iniciada (modo demonstração)." : "Modo demonstração: tudo fica guardado só neste tablet.";
   $("#s-url").value = D.cfg.url || ""; $("#s-chave").value = D.cfg.chave || ""; $("#s-disp").value = D.cfg.dispositivo || "";
   $("#b-sair").hidden = !D.sessao;
   $("#i-dados").innerHTML = `<b>${DB.artigos.length}</b> artigos · ${LAYOUT.elementos.length} elementos no mapa · ` +
     (DB.origem === "supabase" ? `lido do Supabase às ${new Date(DB.geradoEm).toLocaleTimeString("pt-PT")}` : DB.origem === "excel" ? `do ficheiro ${esc(DB.ficheiro)}` : "dados fictícios de demonstração");
-  $("#b-demo").hidden = sb;
+  $("#b-demo").hidden = sb; $("#w-papel").hidden = sb; $("#o-papel").value = D.papel;
   $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg;
   $("#l-obras").innerHTML = (DB.obras || []).map(o => `<option value="${esc(o)}">`).join("");
-  renderArts();
 }
 function filtrar(q, lista = DB.artigos){
   const t = chave(q).split(/\s+/).filter(Boolean);
   return lista.filter(a => { const h = chave(`${a.c} ${a.d} ${a.f} ${textoLocal(a)}`); return t.every(p => h.includes(p)); });
 }
-function renderArts(){
-  const l = filtrar($("#a-busca").value).slice(0, 300);
-  $("#t-arts").innerHTML = `<table><tr><th>Código</th><th>Descrição</th><th>Fornecedor</th><th>Localização</th><th>Stock</th><th>Mín.</th></tr>
-    ${l.map(a => { const s = stockEstimado(a); return `<tr><td class="cod">${esc(a.c)}</td><td>${esc(a.d)}</td><td>${esc(a.f)}</td>
-      <td><button class="link" data-vermapa="${esc(a.c)}">${a.loc ? `<i class="tag-p">${esc(textoLocal(a))}</i>` : "definir"}</button></td>
-      <td class="n" style="color:${s < 0 ? "var(--erro)" : a.m && s < a.m ? "var(--saida)" : "inherit"}">${fmt(s)}</td><td class="n">${a.m ? fmt(a.m) : ""}</td></tr>`; }).join("")}</table>`;
-}
 /* ---------------------------------------------------------------------
    Etiquetas
    --------------------------------------------------------------------- */
-const COMANDOS = [["#ENTRADA", "ENTRADA"], ["#SAIDA", "SAÍDA"], ["#ESCOLHER", "MODO ESCOLHER"], ["#CONFIRMAR", "CONFIRMAR"], ["#CANCELAR", "CANCELAR"]];
+const COMANDOS = [
+  ["#ENTRADA", "ENTRADA", "Com um artigo picado (modo Escolher): regista-o como entrada. Sem artigo: passa ao modo Entrada, e todas as leituras seguintes são entradas."],
+  ["#SAIDA", "SAÍDA", "Com um artigo picado (modo Escolher): regista-o como saída. Sem artigo: passa ao modo Saída."],
+  ["#ESCOLHER", "MODO ESCOLHER", "Volta ao modo normal: pica-se o artigo e escolhe-se entrada ou saída."],
+  ["#CONFIRMAR", "CONFIRMAR", "Confirma o artigo picado (nos modos Entrada e Saída)."],
+  ["#CANCELAR", "CANCELAR", "Larga o artigo picado sem registar nada."]];
+let eAba = "artigos";
+function mostrarEAba(a){
+  eAba = a; $$("[data-eaba]").forEach(b => b.classList.toggle("on", b.dataset.eaba === a));
+  $("#e-artigos").hidden = a !== "artigos"; $("#e-comandos").hidden = a !== "comandos";
+  if (a === "comandos") $("#cmd-prev").innerHTML = htmlComandos();
+}
 function etiquetasFiltradas(){
   const f = $("#e-forn").value, l = $("#e-local").value;
   return filtrar($("#e-busca").value).filter(a => (!f || a.f === f) && (!l || (l === "-" ? !a.loc : a.loc === l)));
 }
-function htmlEtiquetas(){
-  const cmd = $("#e-cmd").checked;
-  return (cmd ? COMANDOS.map(([c, t]) => `<div class="etq cmd"><div class="ed">${t}</div>${svgCodigo(c)}<div class="ec"><span>${c}</span></div></div>`).join("") : "")
-    + etiquetasFiltradas().map(a => { const loc = textoLocal(a).replace(" · nível ", "-N");
-      return `<div class="etq"><div class="ed">${esc(a.d)}</div>${svgCodigo(chave(a.c))}<div class="ec"><span>${esc(chave(a.c))}</span>${loc ? `<span class="el">${esc(loc)}</span>` : ""}</div></div>`; }).join("");
+const corpoEtq = a => { const loc = textoLocal(a).replace(" · nível ", "-N");
+  return `<div class="ed">${esc(a.d)}</div>${svgCodigo(chave(a.c))}<div class="ec"><span>${esc(chave(a.c))}</span>${loc ? `<span class="el">${esc(loc)}</span>` : ""}</div>`; };
+const htmlEtq = a => `<div class="etq">${corpoEtq(a)}</div>`;
+const htmlEtiquetas = () => etiquetasFiltradas().map(htmlEtq).join("");
+function htmlComandos(){
+  return `<div class="fc-cab"><b>SYTALMAD</b> · Códigos de comando para a pistola</div>
+    <p class="fc-int">Picar um destes códigos faz o mesmo que o botão no ecrã do tablet.</p>
+    ${COMANDOS.map(([c, t, txt]) => `<div class="fc-l"><div class="fc-cb">${svgCodigo(c)}</div><div><div class="fc-t">${t}</div><p>${txt}</p></div></div>`).join("")}`;
 }
 function renderEtiquetas(){
   const forn = [...new Set(DB.artigos.map(a => a.f).filter(Boolean))].sort(), sf = $("#e-forn").value, sl = $("#e-local").value;
@@ -291,11 +301,15 @@ function renderEtiquetas(){
   const els = LAYOUT.elementos.filter(e => ["estante", "palete", "zona"].includes(e.tipo)).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt", { numeric: true }));
   $("#e-local").innerHTML = `<option value="">Todas as localizações</option><option value="-" ${sl === "-" ? "selected" : ""}>Sem localização</option>` +
     els.map(e => `<option value="${e.id}" ${e.id === sl ? "selected" : ""}>${esc(e.codigo)}</option>`).join("");
-  $("#e-total").textContent = etiquetasFiltradas().length + " etiquetas";
-  $("#e-prev").innerHTML = htmlEtiquetas();
+  const l = etiquetasFiltradas();
+  $("#e-total").textContent = l.length + (l.length === 1 ? " etiqueta" : " etiquetas");
+  const ex = DB.artigos.find(a => a.loc) || DB.artigos[0];
+  $(".etq.exemplo").innerHTML = ex ? corpoEtq(ex) : "";
+  $("#e-prev").innerHTML = l.slice(0, 600).map(htmlEtq).join("");
+  mostrarEAba(eAba);
 }
-function imprimir(){
-  const css = {
+function imprimir(modo){
+  const css = modo === "comandos" ? `@page{size:A4;margin:12mm}.folha-cmd{box-shadow:none;width:auto;padding:0}` : {
     a4: `@page{size:A4;margin:0}#impressao{display:grid!important;grid-template-columns:repeat(3,70mm);grid-auto-rows:37.125mm}
          .etq{border:0;border-radius:0;aspect-ratio:auto;padding:3mm 4mm;break-inside:avoid}`,
     z5025: `@page{size:50mm 25mm;margin:0}.etq{width:50mm;height:25mm;border:0;border-radius:0;aspect-ratio:auto;padding:1.5mm 2.5mm;break-after:page}
@@ -303,9 +317,10 @@ function imprimir(){
     z10050: `@page{size:100mm 50mm;margin:0}.etq{width:100mm;height:50mm;border:0;border-radius:0;aspect-ratio:auto;padding:4mm 5mm;break-after:page}
          .etq .ed{font-size:12pt;max-height:2.4em}.etq .ec{font-size:14pt}.etq svg{height:50%}`
   }[$("#e-formato").value];
+  if (modo !== "comandos" && !etiquetasFiltradas().length) return toast("Não há etiquetas para imprimir com estes filtros", true);
   let st = $("#css-pagina"); if (!st){ st = document.createElement("style"); st.id = "css-pagina"; document.head.append(st); }
   st.textContent = `@media print{${css}}`;
-  $("#impressao").innerHTML = htmlEtiquetas();
+  $("#impressao").innerHTML = modo === "comandos" ? `<div class="folha-cmd">${htmlComandos()}</div>` : htmlEtiquetas();
   setTimeout(() => window.print(), 100);
 }
 
@@ -337,7 +352,12 @@ function fecharModais(){ $$(".modal.on").forEach(m => { if (m.id === "m-dlg") $(
 /* ---------------------------------------------------------------------
    Navegação e eventos
    --------------------------------------------------------------------- */
+function aplicarPapel(){
+  document.body.classList.toggle("gestor", D.gestor);
+  if (!D.gestor){ if (Mapa.editar){ Mapa.editar = false; if (vista === "mapa"){ Mapa.render(); Mapa.painel(); } } if (vista === "gestao") irPara("picar"); }
+}
 async function irPara(v){
+  if (v === "gestao" && !D.gestor) return toast("Só para gestores", true);
   if (vista === "mapa" && v !== "mapa"){
     if (LAYOUT._sujo && !await pergunta("O layout tem alterações por guardar. Sair mesmo assim? Ficam neste tablet até carregar em Guardar.", { sim: "Sair" })) return;
     Mapa.atribuir = null;
@@ -348,13 +368,15 @@ async function irPara(v){
   if (v === "picar") render();
   if (v === "movs") renderMovs();
   if (v === "etiquetas") renderEtiquetas();
+  if (v === "encomendas") renderEncomendas();
+  if (v === "gestao") renderGestao();
   if (v === "config") renderConfig();
   if (v === "mapa") Mapa.mostrar();
   if (v === "exportar" && !$("#x-desde").value){ const d = new Date(); $("#x-desde").value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`; }
 }
 
 document.addEventListener("click", async e => {
-  const b = e.target.closest("button,[data-fechar]"); if (!b) return;
+  const b = e.target.closest("button,[data-fechar],[data-gart]"); if (!b) return;
   const d = b.dataset;
   if (!b.closest(".modal, #mapa-painel")) b.blur();
   try {
@@ -372,6 +394,17 @@ document.addEventListener("click", async e => {
     else if (d.novo) Mapa.novo(d.novo);
     else if (d.tirar){ const a = artigoPorCodigo(d.tirar); definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); }
     else if (d.fechar !== undefined) fecharModais();
+    else if (d.eaba) mostrarEAba(d.eaba);
+    else if (d.genc){ G.enc = d.genc; renderEncomendas(); }
+    else if (d.gaba){ G.aba = d.gaba; renderGestao(); }
+    else if (d.gfil){ G.fil = d.gfil; renderGArtigos(); }
+    else if (d.gord){ if (G.ord === d.gord) G.desc = !G.desc; else { G.ord = d.gord; G.desc = COLS_ART.find(c => c[0] === d.gord)?.[2] === 1; } renderGArtigos(); }
+    else if (d.gart){ const a = artigoPorCodigo(d.gart); if (a) abrirArtigo(a); }
+    else if (d.criar) abrirArtigo(null, d.criar);
+    else if (d.je){ const a = artigoPorCodigo(d.je); await marcarEncomendado([a], !a.je); renderEncomendas(); toast(a.je ? `✓ ${a.c} marcado como encomendado` : `${a.c} volta a "por encomendar"`); }
+    else if (d.encmarca){ const l = listaEncomendar().filter(x => !x.a.je && (x.a.f || "(sem fornecedor)") === d.encmarca).map(x => x.a);
+      if (await pergunta(`Marcar ${l.length} ${l.length === 1 ? "artigo" : "artigos"} de ${d.encmarca} como encomendados?`, { sim: "Marcar" })){ await marcarEncomendado(l, true); renderEncomendas(); toast("✓ Marcados como encomendados"); } }
+    else if (d.enccop) copiarTexto(textoPedido(d.enccop));
     else switch (b.id){
       case "b-ok": confirmar(); break;
       case "b-ent": confirmar(false, "ENTRADA"); break;
@@ -385,6 +418,11 @@ document.addEventListener("click", async e => {
       case "cp-1": copiarTexto(copiarLista.map(m => m.c).join("\r\n")); break;
       case "cp-2": copiarTexto(copiarLista.map(m => [dataPT(m.data), qtTxt(m.qt), m.ref, m.doc || "", m.obs, m.tipo].join("\t")).join("\r\n")); break;
       case "b-imprimir": imprimir(); break;
+      case "b-imprimir-cmd": imprimir("comandos"); break;
+      case "g-novo": abrirArtigo(null); break;
+      case "ma-guardar": guardarFormArtigo(); break;
+      case "g-enc-csv": exportarEncomendas(); break;
+      case "g-art-csv": exportarArtigos(); break;
       case "b-demo": if (await pergunta("Apagar os movimentos deste tablet e repor a demonstração?", { sim: "Repor" })){ repor_demo(); pend = null; renderConfig(); render(); } break;
       case "b-s-guardar":
         D.cfg = { url: $("#s-url").value.trim().replace(/\/+$/, ""), chave: $("#s-chave").value.trim(), dispositivo: $("#s-disp").value.trim() || "tablet" };
@@ -422,8 +460,10 @@ $("#c-obra").addEventListener("input", e => { CTX.refS = e.target.value; guardar
 $("#m-busca").addEventListener("input", renderProcura);
 $("#m-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#m-res .res"); if (r) r.click(); } });
 $("#mv-busca").addEventListener("input", () => renderMovs());
-$("#a-busca").addEventListener("input", renderArts);
-["#e-busca", "#e-forn", "#e-local", "#e-cmd"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
+$("#g-busca").addEventListener("input", () => renderGArtigos());
+$("#o-papel").addEventListener("change", e => { D.papel = e.target.value; LS.set("sy_demo_papel", D.papel); aplicarPapel(); renderConfig(); });
+$("#f-artigo").addEventListener("submit", e => { e.preventDefault(); guardarFormArtigo(); });
+["#e-busca", "#e-forn", "#e-local"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
 ["auto", "som", "neg"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
 $("#f-login").addEventListener("submit", async e => {
   e.preventDefault(); $("#lg-erro").textContent = "";
@@ -445,6 +485,7 @@ window.addEventListener("offline", () => { D.online = false; renderEstado(); });
   await iniciarDados();
   $("#c-data").value = hoje();
   mudarModo(CTX.modo);
+  aplicarPapel(); contarEncomendar();
   renderConfig();
   if (D.sb && !D.sessao && !sessionStorage.getItem("sy_demo")) $("#login").hidden = false;
   if (D.modo === "supabase"){ await sincronizar(); setInterval(() => sincronizar(), 30000); renderConfig(); render(); }
