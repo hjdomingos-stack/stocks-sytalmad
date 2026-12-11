@@ -323,7 +323,9 @@
     <label class="campo-f"><span>Palavra-passe</span><input id="lg-pass" type="password" autocomplete="current-password" required></label>
     <button class="btn pri" type="submit">Entrar</button>
     <p class="erro" id="lg-erro"></p>
-    <button class="link" type="button" id="b-lg-demo">Continuar em modo demonstração</button>
+    <!-- Só aparece com ?demo no endereço (formação), para um operador não cair na demonstração
+         sem querer: aí os movimentos ficam só no tablet e não chegam à base de dados. -->
+    <button class="link" type="button" id="b-lg-demo" hidden>Continuar em modo demonstração</button>
   </form>
 </div>
 

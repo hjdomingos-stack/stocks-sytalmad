@@ -563,5 +563,7 @@ window.addEventListener("offline", () => { D.online = false; renderEstado(); });
   aplicarPapel(); contarEncomendar();
   renderConfig();
   if (D.sb && !D.sessao && !sessionStorage.getItem("sy_demo")) $("#login").hidden = false;
+  // Link "Continuar em modo demonstração" no login: só com ?demo no endereço (ex.: …/?demo)
+  $("#b-lg-demo").hidden = !new URLSearchParams(location.search).has("demo");
   if (D.modo === "supabase"){ await sincronizar(); setInterval(() => sincronizar(), 30000); renderConfig(); render(); }
 })();

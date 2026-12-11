@@ -139,6 +139,8 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 5. **Ligar a app**: em Settings → API copiar o *Project URL* e a *anon public key* para `js/config.js` (ou escrevê-los em Definições → Ligação, em cada tablet; com a app ligada, estes campos só aparecem ao gestor, em *Avançado*, e só ficam guardados no tablet se forem diferentes dos do `config.js`). A anon key é pública por natureza: a segurança está no login e nas regras da base de dados.
 6. **Publicar** a página (ver a secção seguinte) e abri-la no Chrome do tablet.
 
+Com o Supabase configurado, o login não oferece o modo demonstração (para ninguém registar movimentos que não chegam à base de dados). Para formação, abrir o endereço com `?demo` no fim (ex.: `https://…netlify.app/?demo`) e escolher *Continuar em modo demonstração*.
+
 Sem Supabase configurado a app arranca em **modo demonstração** (dados só no tablet; em Definições → *Ver como* troca-se entre operador e gestor).
 
 ## Alojamento (onde fica a página)
