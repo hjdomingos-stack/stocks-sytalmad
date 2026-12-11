@@ -143,9 +143,14 @@ Sem Supabase configurado a app arranca em **modo demonstração** (dados só no 
 
 ## Alojamento (onde fica a página)
 
-A app são ficheiros estáticos, por isso qualquer alojamento estático serve.
-- **GitHub Pages** (recomendado, gratuito): Settings → Pages → *Deploy from a branch* → escolher o ramo e a pasta `/`. O endereço fica `https://<conta>.github.io/stocks-sytalmad/`, e cada push publica a nova versão.
-- Alternativas: Cloudflare Pages ou Netlify.
+A app são ficheiros estáticos (sem build), publicados na **Netlify** (plano gratuito, permite uso numa empresa e repositórios privados). A configuração está em `netlify.toml`.
+
+1. Criar conta em netlify.com com a conta do GitHub.
+2. **Add new site → Import an existing project → GitHub** → escolher `stocks-sytalmad`.
+3. Ramo a publicar: **`main`**. Build command: vazio. Publish directory: `.` (já vem do `netlify.toml`).
+4. Em *Site configuration → Change site name* dar um nome (ex.: `sytalmad-stocks`). O endereço fica `https://sytalmad-stocks.netlify.app`.
+
+Cada push para o `main` publica a nova versão sozinho. Trabalho em curso faz-se noutros ramos e só entra no `main` quando estiver testado; a Netlify pode mostrar esses ramos num endereço à parte (*Branch deploys*) sem mexer no que os tablets usam.
 
 O repositório é **público**, por isso nunca se põem lá dados da fábrica: o Excel, a carga SQL e o `js/demo-dados.js` estão no `.gitignore`. Os dados vivem só no Supabase, protegidos por login.
 

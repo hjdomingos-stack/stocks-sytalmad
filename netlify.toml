@@ -1,0 +1,16 @@
+# Configuração da Netlify (alojamento da página).
+# A app são ficheiros estáticos: não há comando de build, publica-se a raiz.
+# A Netlify publica sozinha cada push para o ramo escolhido no site (main).
+[build]
+  publish = "."
+  command = ""
+
+# Por omissão a Netlify já obriga o navegador a confirmar se há versão nova
+# (max-age=0, must-revalidate), por isso os tablets apanham as atualizações.
+# Cabeçalhos de segurança básicos para todas as páginas:
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "same-origin"

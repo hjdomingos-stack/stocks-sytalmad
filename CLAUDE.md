@@ -36,6 +36,9 @@ Conceitos-chave:
 - Pistola: teclado HID com sufixo Enter; uma leitura dentro de um campo é uma rajada (< `OPC.rajada` ms entre teclas). Campos com `data-leitura` recebem o código lido.
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
 
+## Ramos e publicação
+- `main` é o ramo principal e o que a Netlify publica para os tablets. Desenvolver noutro ramo e juntar ao `main` só depois de testado.
+
 ## Testar
 - Modo demonstração: servir a pasta (ex.: `python3 -m http.server`) e abrir `index.html`.
 - Com base de dados: `ferramentas/teste-local/README.md` (Postgres 16 + PostgREST v12 + `supabase-falso.js`; utilizadores armazem@teste.pt = operador, outro@teste.pt = gestor). Testes e2e com Playwright contra `http://localhost:54321/app/`.
@@ -43,5 +46,5 @@ Conceitos-chave:
 
 ## Estado e próximos passos
 - Fase 1 feita: picar, mapa, movimentos com correções/auditoria, etiquetas, encomendas por email, gestão, análises, plano B, perfis, teste da pistola.
-- Por fazer: criar o projeto Supabase real e correr esquema + carga; criar utilizadores/gestor; publicar (GitHub Pages recomendado); desenhar o layout real do armazém; imprimir etiquetas; teste com a pistola e o tablet reais.
+- Por fazer: criar o projeto Supabase real e correr esquema + carga; criar utilizadores/gestor; publicar na Netlify a partir do ramo `main` (`netlify.toml`); desenhar o layout real do armazém; imprimir etiquetas; teste com a pistola e o tablet reais.
 - Ideias em aberto: gestão de utilizadores/perfis na app, etiquetas de localização das estantes, relatórios por obra.
