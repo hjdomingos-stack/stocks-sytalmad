@@ -119,6 +119,26 @@ values ('armazem', '{"largura": 40, "profundidade": 25}')
 on conflict (chave) do nothing;
 
 -- ---------------------------------------------------------------------
+--  Fornecedores (email para as encomendas) e encomendas enviadas por email
+-- ---------------------------------------------------------------------
+create table if not exists public.fornecedores (
+  nome          text primary key,                 -- igual ao campo fornecedor dos artigos
+  email         text,
+  cc            text,
+  atualizado_em timestamptz not null default now()
+);
+create table if not exists public.encomendas (
+  id         bigint generated always as identity primary key,
+  client_id  text not null unique,
+  fornecedor text not null,
+  email      text,
+  linhas     jsonb not null,                      -- [{"codigo":…, "descricao":…, "quantidade":…}]
+  criado_por uuid default auth.uid(),
+  criado_em  timestamptz not null default now()
+);
+create index if not exists encomendas_criado_idx on public.encomendas (criado_em desc);
+
+-- ---------------------------------------------------------------------
 --  Stock calculado (= colunas com fórmulas da folha STOCK)
 -- ---------------------------------------------------------------------
 drop view if exists public.v_movimentos_orfaos, public.v_stock;
@@ -238,6 +258,16 @@ drop policy if exists movimentos_anular on public.movimentos;
 create policy movimentos_anular on public.movimentos for delete to authenticated
   using (criado_por = auth.uid() and criado_em > now() - interval '15 minutes');
 
+-- Fornecedores e encomendas: quem encomenda (operador ou gestor) guarda o email e regista o pedido.
+alter table public.fornecedores enable row level security;
+alter table public.encomendas   enable row level security;
+drop policy if exists fornecedores_todos on public.fornecedores;
+create policy fornecedores_todos on public.fornecedores for all to authenticated using (true) with check (true);
+drop policy if exists encomendas_ler on public.encomendas;
+create policy encomendas_ler on public.encomendas for select to authenticated using (true);
+drop policy if exists encomendas_criar on public.encomendas;
+create policy encomendas_criar on public.encomendas for insert to authenticated with check (true);
+
 -- "Já encomendado" desliga-se sozinho quando uma entrada põe o stock no mínimo.
 create or replace function public.movimentos_encomenda_chegou() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -252,7 +282,10 @@ drop trigger if exists movimentos_encomenda_chegou on public.movimentos;
 create trigger movimentos_encomenda_chegou after insert on public.movimentos
   for each row when (new.tipo = 'ENTRADA' and new.origem <> 'excel') execute function public.movimentos_encomenda_chegou();
 
-revoke all on public.artigos, public.artigos_custos, public.perfis, public.armazem_elementos, public.definicoes, public.movimentos from anon;
+revoke all on public.artigos, public.artigos_custos, public.perfis, public.armazem_elementos, public.definicoes, public.movimentos,
+  public.fornecedores, public.encomendas from anon;
+grant select, insert, update on public.fornecedores to authenticated;
+grant select, insert on public.encomendas to authenticated;
 grant select, insert, update, delete on public.artigos, public.artigos_custos, public.armazem_elementos, public.definicoes to authenticated;
 grant select on public.perfis to authenticated;
 grant select, insert, delete on public.movimentos to authenticated;

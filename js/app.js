@@ -30,7 +30,7 @@ document.addEventListener("keydown", e => {
       if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
       alvo.blur();
     } else e.preventDefault();
-    if ($(".modal.on") && !campo) return;
+    if ($(".modal.on") && !campo && !$("#m-enc").classList.contains("on")) return;
     if (txt.trim()) lido(txt); else if (pend && !campo && vista === "picar" && CTX.modo !== "ESCOLHER") confirmar();
     return;
   }
@@ -55,6 +55,7 @@ function lido(txt){
   escolher(lista[0]);
 }
 function escolher(a){
+  if ($("#m-enc").classList.contains("on")) return adicionarEnc(a);    // a pistola acrescenta à encomenda aberta
   fecharModais();
   if (vista === "mapa") return Mapa.lido(a);
   if (vista === "gestao"){ som("bip"); return abrirArtigo(a); }
@@ -340,7 +341,7 @@ function pergunta(txt, opt = {}){
   return new Promise(ok => {
     $("#dlg-txt").textContent = txt; const inp = $("#dlg-input");
     inp.hidden = opt.valor === undefined; inp.value = opt.valor ?? "";
-    $("#dlg-sim").textContent = opt.sim || "OK"; $("#dlg-nao").hidden = !!opt.soOk;
+    $("#dlg-sim").textContent = opt.sim || "OK"; $("#dlg-nao").textContent = opt.nao || "Cancelar"; $("#dlg-nao").hidden = !!opt.soOk;
     $("#m-dlg").classList.add("on"); if (!inp.hidden) setTimeout(() => inp.focus(), 50);
     const fim = r => { $("#m-dlg").classList.remove("on"); $("#dlg-sim").onclick = $("#dlg-nao").onclick = null; ok(r); };
     $("#dlg-sim").onclick = () => fim(opt.valor === undefined ? true : inp.value);
@@ -404,7 +405,9 @@ document.addEventListener("click", async e => {
     else if (d.je){ const a = artigoPorCodigo(d.je); await marcarEncomendado([a], !a.je); renderEncomendas(); toast(a.je ? `✓ ${a.c} marcado como encomendado` : `${a.c} volta a "por encomendar"`); }
     else if (d.encmarca){ const l = listaEncomendar().filter(x => !x.a.je && (x.a.f || "(sem fornecedor)") === d.encmarca).map(x => x.a);
       if (await pergunta(`Marcar ${l.length} ${l.length === 1 ? "artigo" : "artigos"} de ${d.encmarca} como encomendados?`, { sim: "Marcar" })){ await marcarEncomendado(l, true); renderEncomendas(); toast("✓ Marcados como encomendados"); } }
-    else if (d.enccop) copiarTexto(textoPedido(d.enccop));
+    else if (d.encforn) abrirEncomenda(d.encforn);
+    else if (d.encart){ const a = artigoPorCodigo(d.encart); abrirEncomenda(a.f || SEM_FORN, a); }
+    else if (d.meadd) adicionarEnc(artigoPorCodigo(d.meadd));
     else switch (b.id){
       case "b-ok": confirmar(); break;
       case "b-ent": confirmar(false, "ENTRADA"); break;
@@ -420,6 +423,9 @@ document.addEventListener("click", async e => {
       case "b-imprimir": imprimir(); break;
       case "b-imprimir-cmd": imprimir("comandos"); break;
       case "g-novo": abrirArtigo(null); break;
+      case "me-outlook": enviarEncomenda("outlook"); break;
+      case "me-web": enviarEncomenda("web"); break;
+      case "me-copiar": enviarEncomenda("copiar"); break;
       case "ma-guardar": guardarFormArtigo(); break;
       case "g-enc-csv": exportarEncomendas(); break;
       case "g-art-csv": exportarArtigos(); break;
@@ -461,6 +467,15 @@ $("#m-busca").addEventListener("input", renderProcura);
 $("#m-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#m-res .res"); if (r) r.click(); } });
 $("#mv-busca").addEventListener("input", () => renderMovs());
 $("#g-busca").addEventListener("input", () => renderGArtigos());
+$("#m-enc").addEventListener("input", e => {
+  const t = e.target, d = t.dataset;
+  if (d.meqt !== undefined){ ENC.linhas[+d.meqt].qt = t.value; if (num(t.value) > 0 && !ENC.linhas[+d.meqt].sel){ ENC.linhas[+d.meqt].sel = true; t.closest("tr").classList.remove("fora"); t.closest("tr").querySelector("[data-mesel]").checked = true; } atualizarEmail(); }
+  else if (d.mesel !== undefined){ ENC.linhas[+d.mesel].sel = t.checked; t.closest("tr").classList.toggle("fora", !t.checked); atualizarEmail(); }
+  else if (t.id === "me-busca") procurarParaEnc();
+  else if (t.id === "me-corpo" || t.id === "me-assunto") ENC.editado = true;
+  else if (t.id === "me-assin") atualizarEmail();
+});
+$("#m-enc").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.meqt !== undefined){ e.preventDefault(); const n = $(`[data-meqt="${+e.target.dataset.meqt + 1}"]`); n ? (n.focus(), n.select()) : $("#me-outlook").focus(); } });
 $("#o-papel").addEventListener("change", e => { D.papel = e.target.value; LS.set("sy_demo_papel", D.papel); aplicarPapel(); renderConfig(); });
 $("#f-artigo").addEventListener("submit", e => { e.preventDefault(); guardarFormArtigo(); });
 ["#e-busca", "#e-forn", "#e-local"].forEach(s => $(s).addEventListener("input", renderEtiquetas));

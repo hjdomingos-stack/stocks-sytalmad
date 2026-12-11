@@ -289,6 +289,24 @@ tr[data-gart]:hover td{background:#fffbe6}
 .barra-l .v{text-align:right;font:700 15px var(--disp);font-variant-numeric:tabular-nums}
 .ok-txt{color:var(--entrada);font-weight:600}
 
+/* ---------- encomenda por email ---------- */
+.modal .caixa.larga{width:min(1040px,100%)}
+.me-corpo{padding:8px 18px 14px;overflow:auto}
+.me-para{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.me-tab td,.me-tab th{padding:7px 8px;font-size:14px}
+.me-tab input[type=checkbox]{width:22px;height:22px}
+.me-qt{width:96px;text-align:right;font:700 18px var(--disp);padding:8px 10px;border:2px solid var(--ink);border-radius:8px;background:#fff8dc;user-select:text}
+.me-tab tr.fora td{opacity:.5}
+.me-tab tr.fora .me-qt{border-color:var(--linha);background:#fff}
+.me-add{margin:12px 0}
+.me-add .input{width:100%}
+.me-add .res{margin-top:4px}
+.me-prev{margin-top:10px}
+.me-prev summary{cursor:pointer;font-weight:600;padding:8px 0}
+.me-prev textarea{width:100%;padding:10px 12px;border:1px solid var(--linha);border-radius:8px;font:14px/1.45 var(--txt);user-select:text;resize:vertical}
+.pedido{font-size:13px;color:#1f4f7a;font-weight:600;margin-top:2px}
+.btn.enc{white-space:nowrap;min-height:40px;padding:8px 12px}
+
 /* ---------- formulário de artigo ---------- */
 .form-art{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;padding:6px 18px 14px;overflow:auto}
 .form-art .larg,.form-art .opcao,.form-art .aviso-campo{grid-column:1/-1}
@@ -355,6 +373,7 @@ tr[data-gart]:hover td{background:#fffbe6}
   table{font-size:13px}th,td{padding:8px 6px}
   .input{min-width:0;flex:1 1 100%}
   .form-art{grid-template-columns:minmax(0,1fr)}
+  .me-para{grid-template-columns:minmax(0,1fr)}
   .fc-l{grid-template-columns:minmax(0,1fr)}
 }
 @media print{

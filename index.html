@@ -28,6 +28,7 @@
   <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4v-8h16v8h-3M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-cadeado" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-carrinho" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="9" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-email" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -328,6 +329,28 @@
   <div class="pe"><span class="erro" id="ma-erro"></span><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ma-guardar">Guardar</button></div>
 </div></div>
 <datalist id="l-forn"></datalist>
+
+<div class="modal" id="m-enc"><div class="caixa larga">
+  <div class="cab"><b id="me-tit">Encomenda</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <div class="corpo me-corpo">
+    <div class="me-para">
+      <label class="campo-f"><span>Para (email do fornecedor)</span><input id="me-email" type="email" placeholder="encomendas@fornecedor.pt" autocomplete="off"></label>
+      <label class="campo-f"><span>Cc (opcional)</span><input id="me-cc" type="email" placeholder="compras@sytalmad.pt" autocomplete="off"></label>
+    </div>
+    <p class="muted nota">Indique a quantidade a encomendar de cada artigo. Só vão para o email os artigos marcados; todos seguem no mesmo email.</p>
+    <div class="scroll"><table class="me-tab" id="me-tab"></table></div>
+    <div class="me-add"><input class="input" id="me-busca" placeholder="Acrescentar outro artigo a esta encomenda (código ou descrição)…" autocomplete="off"><div id="me-res"></div></div>
+    <details class="me-prev"><summary>Ver e editar o texto do email</summary>
+      <label class="campo-f"><span>Assunto</span><input id="me-assunto"></label>
+      <label class="campo-f"><span>Texto</span><textarea id="me-corpo" rows="12"></textarea></label>
+      <label class="campo-f"><span>Assinatura (fica guardada)</span><textarea id="me-assin" rows="3"></textarea></label>
+    </details>
+  </div>
+  <div class="pe"><span class="erro" id="me-erro"></span>
+    <button class="btn" id="me-copiar"><svg class="ic"><use href="#i-copiar"/></svg>Copiar texto</button>
+    <button class="btn" id="me-web">Outlook na web</button>
+    <button class="btn pri" id="me-outlook"><svg class="ic"><use href="#i-email"/></svg>Abrir email no Outlook</button></div>
+</div></div>
 
 <div class="modal" id="m-dlg"><div class="caixa peq">
   <div class="corpo txt"><p id="dlg-txt"></p><input class="input" id="dlg-input" hidden></div>

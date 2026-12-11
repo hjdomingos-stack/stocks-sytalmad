@@ -146,13 +146,17 @@ async function todas(fq){
 }
 async function carregarServidor(){
   const t0 = Date.now();
-  const [stock, elementos, defs, obras] = await Promise.all([
+  const [stock, elementos, defs, obras, forns, encs] = await Promise.all([
     todas(() => D.sb.from("v_stock").select("codigo,descricao,fornecedor,localizacao_id,nivel,unidade,stock_minimo,valor_unit,stock_atual,estado,ativo," +
       "ja_encomendado,observacoes,qt_inicial,data_stock_inicial,n_saidas,saidas,consumo_mes,ultima_saida,ultima_entrada,rotacao").order("codigo")),
     todas(() => D.sb.from("armazem_elementos").select("*").order("codigo")),
     D.sb.from("definicoes").select("valor").eq("chave", "armazem").maybeSingle(),
-    D.sb.from("movimentos").select("referencia").eq("tipo", "SAIDA").not("referencia", "is", null).order("id", { ascending: false }).limit(400)
+    D.sb.from("movimentos").select("referencia").eq("tipo", "SAIDA").not("referencia", "is", null).order("id", { ascending: false }).limit(400),
+    D.sb.from("fornecedores").select("nome,email,cc"),
+    D.sb.from("encomendas").select("fornecedor,email,linhas,criado_em").order("criado_em", { ascending: false }).limit(300)
   ]);
+  if (forns.error) throw forns.error;
+  if (encs.error) throw encs.error;
   if (defs.error) throw defs.error;
   const conv = a => {
     const p = ART_PEND[a.codigo] || {};
@@ -165,6 +169,8 @@ async function carregarServidor(){
     artigos: stock.filter(a => a.ativo !== false).map(conv),
     inativos: stock.filter(a => a.ativo === false).map(conv),
     obras: [...new Set((obras.data || []).map(o => o.referencia))].slice(0, 40),
+    fornecedores: Object.fromEntries(forns.data.map(f => [f.nome, { email: f.email || "", cc: f.cc || "" }])),
+    encomendas: encs.data.map(e => ({ forn: e.fornecedor, email: e.email, data: e.criado_em, linhas: e.linhas })),
     geradoEm: t0, origem: "supabase"
   };
   if (!LAYOUT._sujo) LAYOUT = { armazem: defs.data?.valor || { largura: 40, profundidade: 25 }, elementos };
@@ -276,4 +282,33 @@ async function lerIndicadores(){
   for (const r of [dev, ace, ult, orf]) if (r.error) throw r.error;
   return { dev90: dev.count, ace90: ace.count, ult_saida: ult.data?.data,
     orfaos: orf.data.map(m => ({ c: m.codigo, modo: m.tipo, data: m.data, qt: +m.quantidade, ref: m.referencia || "" })) };
+}
+
+/* ---------------------------------------------------------------------
+   Encomendas por email (operadores e gestores)
+   --------------------------------------------------------------------- */
+async function guardarFornecedor(nome, email, cc){
+  DB.fornecedores = DB.fornecedores || {};
+  const atual = DB.fornecedores[nome] || {};
+  if (atual.email === email && (atual.cc || "") === cc) return;
+  if (D.modo === "supabase"){
+    const { error } = await D.sb.from("fornecedores").upsert({ nome, email: email || null, cc: cc || null, atualizado_em: new Date().toISOString() });
+    if (error) throw error;
+  }
+  DB.fornecedores[nome] = { email, cc }; guardarLocal();
+}
+/* linhas: [{ a, qt }] */
+async function registarEncomenda(forn, email, linhas){
+  precisaLigacao();
+  const reg = { forn, email, data: new Date().toISOString(), linhas: linhas.map(l => ({ codigo: l.a.c, descricao: l.a.d, quantidade: l.qt })) };
+  if (D.modo === "supabase"){
+    const { error } = await D.sb.from("encomendas").insert({ client_id: uid(), fornecedor: forn, email: email || null, linhas: reg.linhas });
+    if (error) throw error;
+  }
+  DB.encomendas = [reg, ...(DB.encomendas || [])].slice(0, 300);
+  await marcarEncomendado(linhas.map(l => l.a), true);
+}
+function ultimaEncomenda(codigo){
+  for (const e of DB.encomendas || []){ const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade }; }
+  return null;
 }

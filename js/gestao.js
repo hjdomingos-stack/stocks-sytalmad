@@ -37,25 +37,105 @@ function renderEncomendas(){
     ord.map(([f, xs]) => { const nPor = xs.filter(x => !x.a.je).length; return `<div class="forn">
       <div class="forn-cab"><h2>${esc(f)}</h2><span class="muted">${xs.length} ${xs.length === 1 ? "artigo" : "artigos"}${ges ? " · " + euro(xs.reduce((t, x) => t + (x.a.je ? 0 : x.valor), 0)) : ""}</span>
         <span class="esp"></span>
-        ${nPor ? `<button class="btn" data-enccop="${esc(f)}"><svg class="ic"><use href="#i-copiar"/></svg>Copiar pedido</button>
-        <button class="btn" data-encmarca="${esc(f)}">Marcar ${nPor === 1 ? "" : "todos "}como encomendado${nPor === 1 ? "" : "s"}</button>` : ""}</div>
+        ${nPor ? `<button class="btn" data-encmarca="${esc(f)}">Marcar ${nPor === 1 ? "" : "todos "}como encomendado${nPor === 1 ? "" : "s"}</button>
+        <button class="btn pri" data-encforn="${esc(f)}"><svg class="ic"><use href="#i-email"/></svg>Encomendar ${nPor === 1 ? "" : "todos "}por email</button>` : ""}</div>
       <div class="scroll"><table><tr><th>Código</th><th>Descrição</th><th class="n">Stock</th><th class="n">Mínimo</th><th class="n">Em falta</th><th class="n">Consumo/mês</th>
-        ${ges ? `<th class="n">Valor unit.</th><th class="n">Valor estimado</th>` : ""}<th>Unidade · obs.</th><th></th></tr>
-      ${xs.map(x => `<tr class="${x.a.je ? "je" : ""}"><td class="cod">${esc(x.a.c)}</td><td>${esc(x.a.d)}</td>
+        ${ges ? `<th class="n">Valor unit.</th><th class="n">Valor estimado</th>` : ""}<th>Unidade · obs.</th><th></th><th></th></tr>
+      ${xs.map(x => { const ue = x.a.je && ultimaEncomenda(x.a.c); return `<tr class="${x.a.je ? "je" : ""}"><td class="cod">${esc(x.a.c)}</td>
+        <td>${esc(x.a.d)}${ue ? `<div class="pedido">Pedido ${dataPT(ue.data)}: ${fmt(ue.qt)}</div>` : ""}</td>
         <td class="n" style="color:${x.s < 0 ? "var(--erro)" : "inherit"}">${fmt(x.s)}</td><td class="n">${fmt(x.a.m)}</td><td class="n falta">${fmt(x.falta)}</td>
         <td class="n">${x.a.cm ? fmt(x.a.cm) : ""}</td>
         ${ges ? `<td class="n">${x.a.v ? euro(x.a.v) : ""}</td><td class="n">${x.a.v ? euro(x.valor) : ""}</td>` : ""}
         <td class="muted">${esc([x.a.u, x.a.obs].filter(Boolean).join(" · "))}</td>
-        <td><button class="interruptor ${x.a.je ? "on" : ""}" data-je="${esc(x.a.c)}" aria-pressed="${x.a.je}"><i></i>${x.a.je ? "Encomendado" : "Por encomendar"}</button></td></tr>`).join("")}
+        <td><button class="btn enc" data-encart="${esc(x.a.c)}"><svg class="ic"><use href="#i-email"/></svg>Encomendar</button></td>
+        <td><button class="interruptor ${x.a.je ? "on" : ""}" data-je="${esc(x.a.c)}" aria-pressed="${x.a.je}"><i></i>${x.a.je ? "Encomendado" : "Por encomendar"}</button></td></tr>`; }).join("")}
       </table></div></div>`; }).join("");
   const semMin = DB.artigos.filter(a => !(a.m > 0)).length;
   $("#g-enc-nota").innerHTML = `Um artigo entra nesta lista quando o stock fica abaixo do mínimo e sai sozinho quando a entrada o repõe; nessa altura o "encomendado" também se desliga.
     ${semMin ? `${semMin} artigos não têm stock mínimo e nunca aparecem aqui${D.gestor ? ' (defina-o em Gestão → Artigos → "Sem mínimo")' : ""}.` : ""}`;
   contarEncomendar();
 }
-function textoPedido(f){
-  const xs = listaEncomendar().filter(x => !x.a.je && (x.a.f || "(sem fornecedor)") === f);
-  return [`Pedido ${f} · ${dataPT(hoje())}`, "", ...xs.map(x => `${x.a.c}\t${x.a.d}\t${qtTxt(Math.ceil(x.falta * 1000) / 1000)}${x.a.u ? "\t" + x.a.u : ""}`)].join("\r\n");
+/* ---------------------------------------------------------------------
+   Encomendar por email: um email por fornecedor com todos os artigos e quantidades
+   --------------------------------------------------------------------- */
+let ENC = null;
+const SEM_FORN = "(sem fornecedor)";
+const refFornecedor = a => { const m = /\(\s*REF\.?\s*:?\s*([^)]+?)\s*\)/i.exec(a.d); return m ? m[1].trim() : ""; };
+const descSemRef = a => a.d.replace(/\s*\(\s*REF\.?\s*:?[^)]*\)/i, "").trim();
+const sugestao = a => { const s = stockEstimado(a); return a.m > 0 && s < a.m ? Math.ceil((a.m - s) * 1000) / 1000 : ""; };
+function abrirEncomenda(forn, foco){
+  const doForn = a => (a.f || SEM_FORN) === forn;
+  const abaixo = listaEncomendar().filter(x => doForn(x.a));
+  const linhas = abaixo.map(x => ({ a: x.a, qt: qtTxt(sugestao(x.a)), sel: foco ? x.a === foco : !x.a.je }));
+  if (foco && !linhas.some(l => l.a === foco)) linhas.unshift({ a: foco, qt: qtTxt(sugestao(foco) || 1), sel: true });
+  if (foco){ const i = linhas.findIndex(l => l.a === foco); linhas.unshift(...linhas.splice(i, 1)); }
+  ENC = { forn, linhas, editado: false };
+  const fd = (DB.fornecedores || {})[forn] || {};
+  $("#me-tit").textContent = "Encomenda a " + forn;
+  $("#me-email").value = fd.email || ""; $("#me-cc").value = fd.cc || LS.get("sy_enc_cc", "");
+  $("#me-assin").value = LS.get("sy_enc_assin", "Com os melhores cumprimentos,\nSYTALMAD");
+  $("#me-busca").value = ""; $("#me-res").innerHTML = ""; $("#me-erro").textContent = "";
+  renderEncTab(); atualizarEmail(true);
+  $("#m-enc").classList.add("on");
+  setTimeout(() => { const q = $(`#me-tab input[data-meqt="${foco ? 0 : 0}"]`); if (!fd.email && !foco) $("#me-email").focus(); else if (q){ q.focus(); q.select(); } }, 60);
+}
+function adicionarEnc(a){
+  let i = ENC.linhas.findIndex(l => l.a === a);
+  if (i < 0){ ENC.linhas.push({ a, qt: qtTxt(sugestao(a) || 1), sel: true }); i = ENC.linhas.length - 1; } else ENC.linhas[i].sel = true;
+  $("#me-busca").value = ""; $("#me-res").innerHTML = ""; som("bip");
+  renderEncTab(); atualizarEmail(); const q = $(`[data-meqt="${i}"]`); q.focus(); q.select();
+}
+function renderEncTab(){
+  $("#me-tab").innerHTML = `<tr><th></th><th>Código</th><th>Ref. fornecedor</th><th>Descrição</th><th class="n">Stock</th><th class="n">Mínimo</th><th class="n">Quantidade</th><th>Unidade</th></tr>` +
+    ENC.linhas.map((l, i) => { const s = stockEstimado(l.a); return `<tr class="${l.sel ? "" : "fora"}">
+      <td><input type="checkbox" data-mesel="${i}" ${l.sel ? "checked" : ""} aria-label="Incluir ${esc(l.a.c)}"></td>
+      <td class="cod">${esc(l.a.c)}</td><td>${esc(refFornecedor(l.a))}</td><td>${esc(descSemRef(l.a))}${l.a.je ? ` <span class="est est-enc">já encomendado</span>` : ""}</td>
+      <td class="n" style="color:${s < 0 ? "var(--erro)" : "inherit"}">${fmt(s)}</td><td class="n">${l.a.m ? fmt(l.a.m) : ""}</td>
+      <td class="n"><input class="me-qt" data-meqt="${i}" inputmode="decimal" value="${esc(l.qt)}" aria-label="Quantidade de ${esc(l.a.c)}"></td>
+      <td class="muted">${esc(l.a.u || "")}</td></tr>`; }).join("");
+}
+const linhasEnc = () => ENC.linhas.filter(l => l.sel).map(l => ({ a: l.a, qt: num(l.qt) }));
+function atualizarEmail(forcar){
+  if (ENC.editado && !forcar) return;
+  const ls = linhasEnc().filter(l => l.qt > 0);
+  $("#me-assunto").value = `Encomenda SYTALMAD · ${ENC.forn} · ${dataPT(hoje())}`;
+  $("#me-corpo").value = ["Bom dia,", "", "Solicitamos o fornecimento dos seguintes artigos:", "",
+    ...ls.map(l => `- Ref. ${refFornecedor(l.a) || l.a.c} · ${descSemRef(l.a)} · Qtd: ${qtTxt(l.qt)}${l.a.u ? " (" + l.a.u + ")" : ""}`),
+    "", "Agradecemos a confirmação da encomenda e do prazo de entrega.", "", $("#me-assin").value].join("\n");
+  ENC.editado = false;
+}
+function validarEnc(){
+  const ls = linhasEnc();
+  if (!ls.length) throw new Error("Marque pelo menos um artigo.");
+  const mau = ls.find(l => !(l.qt > 0)); if (mau) throw new Error("Indique a quantidade de " + mau.a.c);
+  const email = $("#me-email").value.trim(), cc = $("#me-cc").value.trim();
+  const ok = e => !e || e.split(/[;,]\s*/).every(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  if (!ok(email) || !ok(cc)) throw new Error("Email inválido.");
+  return { ls, email, cc };
+}
+async function enviarEncomenda(como){
+  $("#me-erro").textContent = "";
+  try {
+    const { ls, email, cc } = validarEnc();
+    LS.set("sy_enc_assin", $("#me-assin").value); LS.set("sy_enc_cc", cc);
+    guardarFornecedor(ENC.forn, email, cc).catch(e => console.warn(e));
+    const assunto = $("#me-assunto").value, corpo = $("#me-corpo").value.replace(/\n/g, "\r\n"), E = encodeURIComponent;
+    if (como === "copiar"){ await copiarTexto(`Para: ${email}${cc ? "\r\nCc: " + cc : ""}\r\nAssunto: ${assunto}\r\n\r\n${corpo}`); }
+    else if (como === "web") window.open(`https://outlook.office.com/mail/deeplink/compose?to=${E(email)}${cc ? "&cc=" + E(cc) : ""}&subject=${E(assunto)}&body=${E(corpo)}`, "_blank");
+    else { const a = document.createElement("a"); a.href = `mailto:${email.split(/[;,]\s*/).map(E).join(",")}?${cc ? "cc=" + E(cc) + "&" : ""}subject=${E(assunto)}&body=${E(corpo)}`; a.click(); }
+    const forn = ENC.forn;
+    if (await pergunta(`Depois de enviar o email, marque os ${ls.length} ${ls.length === 1 ? "artigo" : "artigos"} como encomendados (fica registado o pedido de hoje com as quantidades).`,
+        { sim: "Enviei · marcar como encomendado", nao: "Ainda não enviei" })){
+      await registarEncomenda(forn, email, ls);
+      $("#m-enc").classList.remove("on"); som("ok"); toast(`✓ Encomenda a ${forn} registada`);
+      if (vista === "encomendas") renderEncomendas();
+    }
+  } catch (err){ som("erro"); $("#me-erro").textContent = err.message || String(err); }
+}
+function procurarParaEnc(){
+  const q = $("#me-busca").value.trim();
+  $("#me-res").innerHTML = !q ? "" : filtrar(q).filter(a => !ENC.linhas.some(l => l.a === a)).slice(0, 8).map(a =>
+    `<button class="res" data-meadd="${esc(a.c)}"><b>${esc(a.c)}</b><span>${esc(a.d)} · stock ${fmt(stockEstimado(a))}${(a.f || SEM_FORN) !== ENC.forn ? ` · <i>outro fornecedor: ${esc(a.f || "—")}</i>` : ""}</span></button>`).join("");
 }
 function exportarEncomendas(){
   const l = listaEncomendar(), ges = D.gestor;
