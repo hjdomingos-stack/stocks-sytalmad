@@ -37,7 +37,10 @@ Conceitos-chave:
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
 
 ## Ramos e publicação
-- `main` é o ramo principal e o que a Netlify publica para os tablets. Desenvolver noutro ramo e juntar ao `main` só depois de testado.
+- `main` é o ramo principal e o que a Netlify publica para os tablets. **Nunca fazer commit nem push diretamente para o `main`.**
+- Cada trabalho faz-se num ramo próprio com nome explicativo, em português (ex.: `etiquetas-estantes`, `relatorio-por-obra`). Fazer commit e push nesse ramo.
+- Só depois de testado (ver "Testar") se faz o merge desse ramo para o `main`, de preferência por pull request. A Netlify publica o `main` sozinha a seguir.
+- Depois do merge, o ramo pode ser apagado.
 
 ## Testar
 - Modo demonstração: servir a pasta (ex.: `python3 -m http.server`) e abrir `index.html`.

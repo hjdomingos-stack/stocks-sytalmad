@@ -150,7 +150,7 @@ A app são ficheiros estáticos (sem build), publicados na **Netlify** (plano gr
 3. Ramo a publicar: **`main`**. Build command: vazio. Publish directory: `.` (já vem do `netlify.toml`).
 4. Em *Site configuration → Change site name* dar um nome (ex.: `sytalmad-stocks`). O endereço fica `https://sytalmad-stocks.netlify.app`.
 
-Cada push para o `main` publica a nova versão sozinho. Trabalho em curso faz-se noutros ramos e só entra no `main` quando estiver testado; a Netlify pode mostrar esses ramos num endereço à parte (*Branch deploys*) sem mexer no que os tablets usam.
+Cada push para o `main` publica a nova versão sozinho. **Regra:** nunca se trabalha diretamente no `main`. Cada alteração faz-se num ramo próprio (ex.: `etiquetas-estantes`) e só depois de testada se faz o merge para o `main` (pull request no GitHub); a Netlify pode mostrar esses ramos num endereço à parte (*Branch deploys*) sem mexer no que os tablets usam.
 
 O repositório é **público**, por isso nunca se põem lá dados da fábrica: o Excel, a carga SQL e o `js/demo-dados.js` estão no `.gitignore`. Os dados vivem só no Supabase, protegidos por login.
 
