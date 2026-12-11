@@ -33,7 +33,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
 | **Exportar** | Plano B: CSV para continuar no Excel | todos |
 | **Gestão** 🔒 | Artigos (criar, editar, desativar) e análises | só gestor |
-| **Definições** | Ligação ao Supabase, opções, teste da pistola | todos |
+| **Definições** | Nome do tablet, opções, teste da pistola; endereço do Supabase só para o gestor (*Avançado*) ou enquanto a app não está ligada | todos |
 
 **Picar.** Um código de barras por artigo (o mesmo para entradas e saídas).
 - Modo **Escolher** (o normal): pica-se, escreve-se a quantidade e carrega-se em **Entrada** ou **Saída**. Os botões mostram com quanto fica o stock.
@@ -136,7 +136,7 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
    select id, 'gestor' from auth.users where email = 'nome@empresa.pt'
    on conflict (user_id) do update set papel = excluded.papel;
    ```
-5. **Ligar a app**: em Settings → API copiar o *Project URL* e a *anon public key* para `js/config.js` (ou escrevê-los em Definições → Ligação, em cada tablet). A anon key é pública por natureza: a segurança está no login e nas regras da base de dados.
+5. **Ligar a app**: em Settings → API copiar o *Project URL* e a *anon public key* para `js/config.js` (ou escrevê-los em Definições → Ligação, em cada tablet; com a app ligada, estes campos só aparecem ao gestor, em *Avançado*, e só ficam guardados no tablet se forem diferentes dos do `config.js`). A anon key é pública por natureza: a segurança está no login e nas regras da base de dados.
 6. **Publicar** a página (ver a secção seguinte) e abri-la no Chrome do tablet.
 
 Sem Supabase configurado a app arranca em **modo demonstração** (dados só no tablet; em Definições → *Ver como* troca-se entre operador e gestor).

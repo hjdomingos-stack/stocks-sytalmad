@@ -272,10 +272,15 @@
       <div class="info">
         <h2>Ligação</h2>
         <p id="i-ligacao"></p>
-        <label class="campo-f"><span>Supabase URL</span><input id="s-url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
-        <label class="campo-f"><span>Supabase anon key</span><input id="s-chave" placeholder="eyJhbGciOi…" autocomplete="off"></label>
+        <!-- Endereço do Supabase: escondido ao operador quando a app já está ligada
+             (ver renderConfig em app.js). O gestor vê-o em "Avançado". -->
+        <div id="w-ligacao">
+          <p class="muted" id="i-avancado" hidden>Só mude isto se mudar de projeto Supabase. Com os campos iguais aos de origem, o tablet segue sempre o <code>js/config.js</code>.</p>
+          <label class="campo-f"><span>Supabase URL</span><input id="s-url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+          <label class="campo-f"><span>Supabase anon key</span><input id="s-chave" placeholder="eyJhbGciOi…" autocomplete="off"></label>
+        </div>
         <label class="campo-f"><span>Nome deste tablet</span><input id="s-disp" placeholder="tablet-armazem" autocomplete="off"></label>
-        <div class="barra"><button class="btn pri" id="b-s-guardar">Guardar e ligar</button><button class="btn" id="b-sair" hidden>Terminar sessão</button></div>
+        <div class="barra"><button class="btn pri" id="b-s-guardar">Guardar e ligar</button><button class="btn" id="b-avancado" hidden>Avançado</button><button class="btn" id="b-sair" hidden>Terminar sessão</button></div>
       </div>
       <div class="info">
         <h2>Opções</h2>
