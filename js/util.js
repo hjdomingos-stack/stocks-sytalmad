@@ -1,5 +1,14 @@
 "use strict";
-/* Utilitários partilhados */
+/* =====================================================================
+   Utilitários partilhados por todos os ficheiros.
+   - $ / $$      atalhos para querySelector / querySelectorAll
+   - LS          localStorage com JSON (get com valor por omissão)
+   - chave()     forma "normalizada" de um código: é o que vai no código de barras
+   - num/fmt/... números à portuguesa (vírgula decimal)
+   - Som/toast   avisos sonoros e mensagens no fundo do ecrã
+   - baixarCSV   CSV com ";" e BOM (abre bem no Excel português)
+   - code128()   gerador de códigos de barras Code 128 (B) em SVG
+   ===================================================================== */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const LS = {
   get(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },

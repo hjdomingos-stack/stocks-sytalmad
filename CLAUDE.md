@@ -1,0 +1,47 @@
+# CLAUDE.md: contexto do projeto SYTALMAD · Stocks
+
+## O projeto
+App web (estática, sem build) para o tablet do armazém de uma fábrica: picar códigos de barras com uma pistola Zebra e registar entradas e saídas de stock. Backend: Supabase (Postgres + Auth + RLS). O Excel `STOCKS_SYTALMAD.xlsx` (folhas STOCK, ENTRADA, SAIDA, ENCOMENDAS, PAINEL) foi só a carga inicial e é o plano B (exportação CSV com as mesmas colunas). Ver `README.md` para as funcionalidades e a montagem.
+
+## Regras de trabalho
+- **Língua**: português de Portugal em tudo (interface, comentários, commits, respostas ao utilizador).
+- **Comentários**: o dono quer conseguir mexer no código sem o Claude. Cada ficheiro começa com um resumo do que faz; comentar cada bloco/regra não óbvia em português. Manter isto em código novo.
+- **Repositório PÚBLICO**: nunca fazer commit de dados da fábrica: `*.xlsx`, `local/` (carga SQL), `js/demo-dados.js`, CSV (ver `.gitignore`). Também não pôr nomes de artigos/fornecedores reais em testes ou exemplos commitados.
+- As **regras de permissões vivem na base de dados** (`supabase/schema.sql`: RLS + triggers). O ecrã só esconde; qualquer regra nova tem de existir no SQL.
+- `schema.sql` tem de ser **idempotente** (pode correr-se várias vezes): `create … if not exists`, `drop policy if exists`, `add column if not exists`.
+- Sem frameworks nem build: JS simples em ficheiros carregados por ordem no `index.html`, variáveis globais.
+- Não é para recriar o Excel dentro da app: o Excel não se carrega na app.
+
+## Arquitetura (onde mexer)
+| Ficheiro | Conteúdo |
+|---|---|
+| `index.html` | todos os separadores (`<section class="vista" id="v-…">`) e janelas (`.modal`) |
+| `css/app.css` | aspeto; tokens de cor no `:root`; ideias de design no topo |
+| `js/util.js` | `$`, `$$`, `LS`, `chave()` (normaliza códigos: sem acentos, maiúsculas, Ø→O), números PT, sons, CSV, Code 128 |
+| `js/dados.js` | **toda** a leitura/escrita: Supabase, cópia local, fila offline (`MOVS`), `sincronizar()`, `carregarServidor()`, gravar artigos, encomendas, correção de movimentos |
+| `js/app.js` | pistola (keydown global), ecrã Picar, etiquetas, exportar, definições, teste da pistola, navegação `irPara()`, cliques (delegação num único listener), arranque |
+| `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
+| `js/gestao.js` | Encomendas (todos) + email Outlook; Gestão (artigos, análises; só gestor) |
+| `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
+| `js/demo.js` | modo demonstração (sem Supabase) |
+| `supabase/schema.sql` | tabelas, vista `v_stock` (fórmulas do Excel), RLS, triggers |
+| `ferramentas/excel_para_supabase.py` | Excel → SQL da carga inicial (`--partes N`) e `--demo` (gera `js/demo-dados.js`) |
+| `ferramentas/teste-local/` | Supabase falso (Postgres + PostgREST + Node) para testar |
+
+Conceitos-chave:
+- Artigo em memória: `{ c, d, f, loc, niv, u, m, v, s, je, cm, qs, ns, us, rot, … }` (ver o cabeçalho de `dados.js`).
+- Stock mostrado = `a.s` (do servidor) + movimentos locais ainda não incluídos → `stockEstimado(a)`.
+- Movimentos: `client_id` gerado no tablet (upsert idempotente). Anulados (`anulado=true`) não contam em `v_stock`.
+- Perfis: tabela `perfis` (`operador`/`gestor`), função `e_gestor()`. Os valores € estão em `artigos_custos` (só gestores). `body.gestor` + classe `.so-gestor` escondem coisas no ecrã.
+- Pistola: teclado HID com sufixo Enter; uma leitura dentro de um campo é uma rajada (< `OPC.rajada` ms entre teclas). Campos com `data-leitura` recebem o código lido.
+- Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
+
+## Testar
+- Modo demonstração: servir a pasta (ex.: `python3 -m http.server`) e abrir `index.html`.
+- Com base de dados: `ferramentas/teste-local/README.md` (Postgres 16 + PostgREST v12 + `supabase-falso.js`; utilizadores armazem@teste.pt = operador, outro@teste.pt = gestor). Testes e2e com Playwright contra `http://localhost:54321/app/`.
+- Antes de commit: `node --check js/*.js`; correr o `schema.sql` duas vezes seguidas numa base limpa (idempotência); confirmar que o stock total da `v_stock` bate com o Excel após a carga.
+
+## Estado e próximos passos
+- Fase 1 feita: picar, mapa, movimentos com correções/auditoria, etiquetas, encomendas por email, gestão, análises, plano B, perfis, teste da pistola.
+- Por fazer: criar o projeto Supabase real e correr esquema + carga; criar utilizadores/gestor; publicar (GitHub Pages recomendado); desenhar o layout real do armazém; imprimir etiquetas; teste com a pistola e o tablet reais.
+- Ideias em aberto: gestão de utilizadores/perfis na app, etiquetas de localização das estantes, relatórios por obra.

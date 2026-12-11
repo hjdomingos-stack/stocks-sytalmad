@@ -1,45 +1,200 @@
 # SYTALMAD · Stocks
 
-App web para o tablet do armazém. Com uma pistola Zebra (modo teclado/HID) pica-se o código de barras do artigo, indica-se a quantidade e escolhe-se **Entrada** ou **Saída**. A base de dados é o **Supabase**; o Excel `STOCKS_SYTALMAD.xlsx` foi só o ponto de partida (carga inicial) e fica como plano B.
+App web para gerir o stock do armazém a partir de um **tablet com uma pistola Zebra**. Pica-se o código de barras do artigo, indica-se a quantidade e escolhe-se **Entrada** ou **Saída**. A base de dados é o **Supabase** (Postgres). O Excel `STOCKS_SYTALMAD.xlsx` foi só o ponto de partida (carga inicial) e continua a ser o **plano B**: a app exporta CSV com as colunas das folhas do Excel.
 
-## O que tem
-- **Picar**: um código de barras por artigo. No modo *Escolher* (por omissão) pica-se, indica-se a quantidade e carrega-se em Entrada ou Saída. Os modos fixos *Entrada* e *Saída* servem para lotes (ex.: receção de uma guia), e aí também se escolhe DEVOLUÇÃO ou ACERTO.
-  Picar o mesmo artigo outra vez soma +1. Mostra o stock, o mínimo e a localização no mapa.
-- **Mapa**: planta 2D do armazém (estantes, paletes, zonas, paredes, portas). Toque numa estante para ver o que lá está; pique um artigo para ver onde está. *Atribuir artigos*: escolhe-se a estante e o nível e picam-se os artigos. *Editar layout*: acrescentar, arrastar, redimensionar, duplicar (E1 → E2…), apagar.
-- **Movimentos**: hoje / 7 dias / 30 dias / por enviar; anular nos 15 minutos seguintes.
-- **Etiquetas**: uma etiqueta por artigo (a mesma para entradas e saídas), Code 128 em A4 (3×8, 70×37 mm) ou impressora Zebra (50×25, 100×50 mm), com a localização. À parte, uma **folha de comandos** A4 opcional para colar junto ao tablet (`#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`), para mudar de modo sem largar a pistola.
-- **Encomendas** (todos): artigos abaixo do stock mínimo, agrupados por fornecedor, com o que falta para o mínimo e o consumo médio. Marca-se "encomendado"; desliga-se sozinho quando a entrada repõe o stock. **Encomendar por email**: clica-se em *Encomendar* num artigo (ou *Encomendar todos* no fornecedor), indicam-se as quantidades, acrescentam-se outros artigos (procura ou pistola) e abre-se um só email no Outlook (app, via `mailto:`, ou Outlook na web) com referências e quantidades. O email do fornecedor fica guardado; ao confirmar o envio, os artigos ficam "encomendados" com a data e a quantidade do pedido. CSV da lista. Os valores em € só aparecem aos gestores.
-- **Gestão** (só gestores): artigos (criar, editar, desativar; picar um código desconhecido abre um artigo novo com esse código), filtros por estado e CSV; análises como a folha PAINEL (valor em stock, abaixo do mínimo, negativos, parados, devoluções e acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente).
-- **Exportar (plano B)**: stock atual e movimentos desde uma data, em CSV com as colunas das folhas do Excel.
-- **Sem rede**: os movimentos ficam guardados no tablet e são enviados quando a ligação volta (indicador no topo).
+- Sem instalação nem compilação: é um site estático (HTML + CSS + JavaScript).
+- Funciona **sem rede**: os movimentos ficam no tablet e são enviados quando a ligação volta.
+- Dois perfis: **operador** (armazém) e **gestor** (artigos, valores, análises, correções).
 
-## Perfis
-- **Operador** (armazém): picar, mapa (atribuir localizações), movimentos, etiquetas, encomendas, exportar. Não vê valores em €.
-- **Gestor**: tudo, mais a página Gestão, valores em €, criar/alterar artigos e desenhar o layout do armazém.
+---
 
-As regras estão na base de dados (RLS), não só no ecrã. Quem não tem perfil é operador.
+## Índice
+1. [Separadores da app](#separadores-da-app)
+2. [Perfis e permissões](#perfis-e-permissões)
+3. [A pistola Zebra](#a-pistola-zebra)
+4. [Como funciona por dentro](#como-funciona-por-dentro)
+5. [Montar de raiz](#montar-de-raiz)
+6. [Alojamento (onde fica a página)](#alojamento-onde-fica-a-página)
+7. [Tarefas do dia a dia](#tarefas-do-dia-a-dia)
+8. [Plano B: voltar ao Excel](#plano-b-voltar-ao-excel)
+9. [Desenvolvimento e testes](#desenvolvimento-e-testes)
+10. [Ficheiros](#ficheiros)
 
-## Montar
-1. Criar um projeto no Supabase (supabase.com).
-2. SQL Editor → correr `supabase/schema.sql`.
-3. Carga inicial a partir do Excel (uma vez; pode repetir-se sem duplicar):
-   `python3 ferramentas/excel_para_supabase.py STOCKS_SYTALMAD.xlsx --sql carga.sql --partes 4` e correr `carga_1_de_4.sql` … `carga_4_de_4.sql` pela ordem no SQL Editor.
-4. Authentication → Users → criar os utilizadores (email + palavra-passe): um para o tablet do armazém e um por gestor.
-   Tornar alguém gestor (SQL Editor):
+---
+
+## Separadores da app
+
+| Separador | Para quê | Quem |
+|---|---|---|
+| **Picar** | Picar artigos e registar entradas/saídas | todos |
+| **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (desenhar: gestor) |
+| **Movimentos** | Procurar entradas e saídas; anular; corrigir | todos (corrigir: gestor) |
+| **Etiquetas** | Etiquetas dos artigos; folha de comandos da pistola | todos |
+| **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
+| **Exportar** | Plano B: CSV para continuar no Excel | todos |
+| **Gestão** 🔒 | Artigos (criar, editar, desativar) e análises | só gestor |
+| **Definições** | Ligação ao Supabase, opções, teste da pistola | todos |
+
+**Picar.** Um código de barras por artigo (o mesmo para entradas e saídas).
+- Modo **Escolher** (o normal): pica-se, escreve-se a quantidade e carrega-se em **Entrada** ou **Saída**. Os botões mostram com quanto fica o stock.
+- Modos fixos **Entrada** / **Saída**: para lotes (ex.: descarregar uma guia). Cada leitura conta como entrada (ou saída); aqui escolhe-se também DEVOLUÇÃO ou ACERTO, a guia de transporte ou a obra.
+- Picar o mesmo artigo outra vez soma +1. Mostra stock, mínimo, localização e uma mini-planta.
+
+**Mapa.** Tocar numa estante mostra o que lá está; picar um artigo mostra onde está. *Atribuir artigos*: escolhe-se a estante e o nível e picam-se os artigos. *Editar layout* (gestor): acrescentar, arrastar, mudar o tamanho, duplicar (E1 → E2…), apagar.
+
+**Movimentos.** Hoje / 7 dias / 30 dias / intervalo de datas; procura por artigo (código ou descrição), obra ou guia; só entradas ou só saídas; por enviar.
+- Quem registou pode **anular** nos **30 minutos** seguintes.
+- O **gestor** pode **corrigir** qualquer movimento (quantidade, data, artigo, tipo, guia/obra) ou **anular** (fica riscado e deixa de contar). É sempre preciso um **motivo**, e fica tudo no **histórico de alterações** (quem, quando, antes → depois). Filtro "Só corrigidos e anulados" para auditoria.
+
+**Etiquetas.**
+- *Etiquetas dos artigos*: Code 128, em A4 (3×8, 70×37 mm) ou impressora Zebra (50×25 ou 100×50 mm), com a localização.
+- *Folha de comandos* (opcional): uma folha A4 para colar ao lado do tablet com ENTRADA, SAÍDA, ESCOLHER, CONFIRMAR e CANCELAR, para mudar de modo sem largar a pistola.
+
+**Encomendas.** Artigos com stock abaixo do mínimo, por fornecedor, com o que falta e o consumo médio.
+- **Encomendar** (num artigo) ou **Encomendar todos por email** (no fornecedor): escolhem-se as quantidades, acrescentam-se outros artigos (procura ou pistola) e abre-se **um só email** no Outlook com referências e quantidades. O email do fornecedor fica guardado.
+- Ao confirmar o envio, os artigos ficam "Encomendado" com a data e a quantidade; saem da lista sozinhos quando a entrada repõe o stock.
+
+**Gestão** (gestor).
+- *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
+- *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
+
+## Perfis e permissões
+
+| | Operador | Gestor |
+|---|:-:|:-:|
+| Picar entradas e saídas | ✓ | ✓ |
+| Anular o próprio registo (30 min) | ✓ | ✓ |
+| Corrigir / anular qualquer movimento | | ✓ |
+| Atribuir localizações no mapa | ✓ | ✓ |
+| Desenhar o layout do armazém | | ✓ |
+| Encomendas e "já encomendado" | ✓ | ✓ |
+| Ver valores em € | | ✓ |
+| Criar / editar artigos, análises | | ✓ |
+
+As regras estão **na base de dados** (Row Level Security e triggers em `supabase/schema.sql`), não só no ecrã: mesmo fora da app, um operador não lê valores nem altera artigos. Quem não tem perfil é operador.
+
+## A pistola Zebra
+
+A app não precisa de drivers: a pistola funciona como um **teclado**. Ao ler um código, "escreve" os caracteres muito depressa e carrega em **Enter**.
+- Fora de campos de texto, tudo o que chega até ao Enter é uma leitura.
+- Dentro de um campo, a app só considera leitura uma **rajada** (caracteres com menos de 50 ms entre si, ajustável em Definições), para não confundir com alguém a escrever.
+
+**Configuração da pistola** (uma vez, com os códigos do guia da pistola ou o programa 123Scan da Zebra):
+1. Modo **USB HID Keyboard** (com cabo) ou, nos modelos Bluetooth, emparelhar com o tablet como **teclado Bluetooth (HID)**.
+2. Sufixo **Enter** depois de cada leitura.
+3. **País do teclado** da pistola igual ao idioma do teclado do tablet (senão "-", "/" e "," chegam trocados).
+4. Code 128 ativo (de fábrica).
+
+Muitas pistolas já vêm em teclado USB com Enter. Para confirmar: **Definições → Testar a pistola**. Pica-se o código de teste e a app diz se o Enter chega, se os caracteres chegam certos e a velocidade.
+
+O texto do código de barras é a forma "normalizada" do código do artigo (sem acentos, maiúsculas, Ø → O), porque o Code 128 só aceita ASCII. Picar `BROCAMARTELOO10` encontra `BROCAMARTELOØ10`.
+
+## Como funciona por dentro
+
+```
+ tablet (Chrome)                                   Supabase
+ ┌───────────────────────────────┐                ┌───────────────────────────────┐
+ │ index.html + js/*.js          │   HTTPS        │ Auth (email + palavra-passe)  │
+ │  · cópia local (localStorage) │ ─────────────► │ Postgres                       │
+ │  · fila de movimentos offline │ ◄───────────── │  artigos, movimentos, …        │
+ │  · lê o stock da vista v_stock│                │  v_stock (fórmulas do Excel)  │
+ └───────────────────────────────┘                │  RLS: quem pode o quê         │
+                                                  └───────────────────────────────┘
+```
+
+- Cada movimento tem um `client_id` gerado no tablet: reenviar depois de uma falha de rede **não duplica**.
+- O **stock** é calculado na base de dados (vista `v_stock`): `qt_inicial + entradas − saídas`, sem os anulados, como a folha STOCK. O tablet mostra esse valor mais os seus movimentos ainda por enviar.
+- Sincroniza a cada 30 s, ao voltar a rede e logo após cada registo. O estado aparece no topo (Online / por enviar / sem ligação).
+
+**Base de dados** (`supabase/schema.sql`, pode correr-se de novo sem perder dados):
+
+| Tabela / vista | Conteúdo |
+|---|---|
+| `artigos` | código, descrição, fornecedor, localização, mínimo, stock inicial, já encomendado, ativo |
+| `artigos_custos` | valor unitário € (só gestores leem) |
+| `movimentos` | entradas e saídas (as folhas ENTRADA e SAIDA juntas), com anulação e correção |
+| `movimentos_historico` | auditoria das correções e anulações (só gestores leem) |
+| `armazem_elementos`, `definicoes` | layout do armazém |
+| `perfis` | quem é gestor |
+| `fornecedores`, `encomendas` | email de cada fornecedor e encomendas enviadas |
+| `v_stock` | stock atual, estado (OK / ENCOMENDAR / NEGATIVO / A ESGOTAR), consumo, rotação |
+| `v_movimentos_orfaos` | movimentos com códigos que não existem nos artigos |
+
+## Montar de raiz
+
+1. **Supabase**: criar um projeto em supabase.com (o plano gratuito chega).
+2. **Esquema**: SQL Editor → colar e correr `supabase/schema.sql`.
+3. **Carga inicial** a partir do Excel (uma vez; repetir não duplica):
+   ```bash
+   pip install openpyxl
+   python3 ferramentas/excel_para_supabase.py STOCKS_SYTALMAD.xlsx --sql local/carga.sql --partes 4
+   ```
+   Correr `local/carga_1_de_4.sql` … `carga_4_de_4.sql` pela ordem no SQL Editor (dividido porque o editor não aceita ficheiros muito grandes).
+4. **Utilizadores**: Authentication → Users → *Add user* (email + palavra-passe): um para o tablet do armazém e um por gestor. Para tornar alguém gestor (SQL Editor):
    ```sql
    insert into public.perfis (user_id, papel)
    select id, 'gestor' from auth.users where email = 'nome@empresa.pt'
    on conflict (user_id) do update set papel = excluded.papel;
    ```
-5. Preencher `js/config.js` com o URL e a *anon key* do projeto (Settings → API) ou escrevê-los em Definições, no tablet.
-6. Publicar (ex.: GitHub Pages) e abrir no Chrome do tablet.
+5. **Ligar a app**: em Settings → API copiar o *Project URL* e a *anon public key* para `js/config.js` (ou escrevê-los em Definições → Ligação, em cada tablet). A anon key é pública por natureza: a segurança está no login e nas regras da base de dados.
+6. **Publicar** a página (ver a secção seguinte) e abri-la no Chrome do tablet.
 
-Sem Supabase configurado a app arranca em **modo demonstração** (dados guardados só no tablet); em Definições → *Ver como* troca-se entre operador e gestor.
+Sem Supabase configurado a app arranca em **modo demonstração** (dados só no tablet; em Definições → *Ver como* troca-se entre operador e gestor).
+
+## Alojamento (onde fica a página)
+
+A app são ficheiros estáticos, por isso qualquer alojamento estático serve.
+- **GitHub Pages** (recomendado, gratuito): Settings → Pages → *Deploy from a branch* → escolher o ramo e a pasta `/`. O endereço fica `https://<conta>.github.io/stocks-sytalmad/`, e cada push publica a nova versão.
+- Alternativas: Cloudflare Pages ou Netlify.
+
+O repositório é **público**, por isso nunca se põem lá dados da fábrica: o Excel, a carga SQL e o `js/demo-dados.js` estão no `.gitignore`. Os dados vivem só no Supabase, protegidos por login.
+
+**No tablet:** Chrome → abrir o endereço → menu ⋮ → *Adicionar ao ecrã principal*. Fica como uma app, em ecrã inteiro. Em Definições dar um nome ao tablet (fica registado em cada movimento).
+
+## Tarefas do dia a dia
+
+| Quero… | Onde |
+|---|---|
+| Registar uma saída | Picar → picar → quantidade → **Saída** |
+| Descarregar uma guia | modo **Entrada** → escrever a guia → picar os artigos |
+| Corrigir um erro acabado de fazer | Picar (último registo) ou Movimentos → **Anular** (30 min) |
+| Corrigir um erro antigo | gestor: Movimentos → procurar → **Corrigir** (com motivo) |
+| Criar um artigo novo | gestor: Gestão → Artigos → **Novo artigo** (ou picar o código novo lá) |
+| Mudar descrição, mínimo ou valor | gestor: Gestão → Artigos → tocar no artigo |
+| Saber onde está um artigo | Mapa → picar o artigo |
+| Pôr artigos numa estante | Mapa → tocar na estante → *Atribuir artigos* → picar |
+| Encomendar | Encomendas → **Encomendar** → quantidades → abrir no Outlook |
+| Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
+
+## Plano B: voltar ao Excel
+
+Separador **Exportar**:
+- **Stock atual** (CSV): uma linha por artigo; o stock atual passa a ser a QT INICIAL de um Excel novo.
+- **Movimentos desde uma data**: entradas e saídas para acrescentar às folhas ENTRADA e SAIDA de um Excel parado nessa data. Há botões *Copiar* para colar diretamente nas folhas.
+
+Os anulados não são exportados; as correções saem já corrigidas.
+
+## Desenvolvimento e testes
+
+- Abrir `index.html` num servidor local qualquer (ex.: `python3 -m http.server`) funciona em modo demonstração.
+- Para testar com base de dados (esquema, permissões, sincronização, sem rede) há um Supabase falso em `ferramentas/teste-local/` (ver o README dessa pasta).
+- O código está comentado em português. Cada ficheiro começa com um resumo do que faz. O `CLAUDE.md` tem o contexto do projeto para continuar o trabalho com o Claude Code.
 
 ## Ficheiros
-- `index.html`, `css/app.css`, `js/*.js`: a app (sem build; ficheiros estáticos).
-- `supabase/schema.sql`: tabelas, perfis, vista `v_stock` (stock, estado, consumo, rotação, como o Excel), segurança (RLS). Os valores € estão em `artigos_custos`, que só os gestores leem.
-- `ferramentas/excel_para_supabase.py`: carga inicial a partir do Excel.
-- `vendor/supabase.js`: supabase-js 2.120.0 (MIT).
 
-Os dados da fábrica não vão para o repositório (ver `.gitignore`).
+```
+index.html                 página única: todos os separadores e janelas
+css/app.css                aspeto (no topo: as ideias de design)
+js/util.js                 utilitários, códigos de barras Code 128
+js/config.js               ligação ao Supabase
+js/demo.js                 dados de demonstração
+js/dados.js                camada de dados (Supabase, offline, gravações)
+js/mapa.js                 mapa 2D do armazém
+js/movimentos.js           ecrã Movimentos (procura, anular, corrigir)
+js/gestao.js               Encomendas e Gestão
+js/app.js                  ecrã Picar, pistola, etiquetas, exportar, definições, arranque
+supabase/schema.sql        base de dados, regras de segurança, vistas
+ferramentas/excel_para_supabase.py   carga inicial a partir do Excel
+ferramentas/teste-local/   Supabase falso para testes
+vendor/supabase.js         supabase-js 2.120.0 (licença MIT)
+```

@@ -1,9 +1,20 @@
 "use strict";
 /* =====================================================================
-   Camada de dados
-   - Modo DEMO: tudo guardado no tablet (dados fictícios ou Excel carregado).
+   CAMADA DE DADOS (tudo o que lê ou grava dados passa por aqui)
+   - Modo DEMO: tudo guardado no tablet (localStorage), com dados de demo.js.
    - Modo SUPABASE: a base de dados é o Supabase. O tablet guarda uma cópia
      (para continuar a funcionar sem rede) e uma fila de movimentos por enviar.
+
+   Variáveis globais (cópia local):
+     DB      { artigos, inativos, obras, fornecedores, encomendas, kpi, orfaos, geradoEm }
+             artigo: c código, d descrição, f fornecedor, loc id da estante, niv nível,
+             u unidade, m mínimo, v valor €, s stock lido do servidor, je já encomendado,
+             cm consumo/mês, qs/ns saídas (qt/nº), us última saída, rot rotação
+     LAYOUT  { armazem: {largura, profundidade}, elementos: [...] } (mapa)
+     MOVS    movimentos feitos NESTE tablet { id, modo, tipo, c, data, qt, ref, enviadoEm, ... }
+     ART_PEND localizações mudadas sem rede, por enviar
+   Stock mostrado = stock do servidor + movimentos deste tablet ainda não incluídos (stockEstimado).
+   Chaves no localStorage: sy_<modo>_db / _layout / _movs / _artpend, sy_cfg, sy_opc, sy_ctx, sy_papel.
    ===================================================================== */
 const D = {
   cfg: Object.assign({ url: "", chave: "", dispositivo: "tablet" }, window.CONFIG
@@ -33,7 +44,7 @@ const elemento = id => POR_ID.get(id);
    que ainda não estavam incluídos nessa leitura. */
 function stockEstimado(a){
   let s = a.s || 0; const desde = DB.geradoEm || 0;
-  for (const m of MOVS) if (m.c === a.c && (!m.enviadoEm || m.enviadoEm > desde))
+  for (const m of MOVS) if (m.c === a.c && !m.anulado && (!m.enviadoEm || m.enviadoEm > desde))
     s += m.modo === "ENTRADA" ? m.qt : -m.qt;
   return s;
 }
@@ -90,7 +101,7 @@ async function anularMovimento(id){
   if (D.modo === "supabase" && m.enviadoEm){
     const { data, error } = await D.sb.from("movimentos").delete().eq("client_id", m.id).select("id");
     if (error) throw error;
-    if (!data.length) throw new Error("Já não é possível anular (só nos 15 min seguintes). Faça um movimento contrário.");
+    if (!data.length) throw new Error("Já não é possível anular (só nos 30 min seguintes). Peça a um gestor para corrigir.");
   }
   MOVS = MOVS.filter(x => x.id !== id); guardarMovs();
   if (D.modo === "supabase" && m.enviadoEm) carregarServidor().catch(() => {});
@@ -213,11 +224,12 @@ async function guardarLayout(){
    Exportação (plano B): movimentos desde uma data
    --------------------------------------------------------------------- */
 async function movimentosDesde(desde, incluirExcel){
-  const locais = MOVS.filter(m => m.data >= desde).map(m => ({ ...m, origem: "tablet" }));
+  const locais = MOVS.filter(m => m.data >= desde && !m.anulado).map(m => ({ ...m, origem: "tablet" }));
   if (D.modo !== "supabase") return { lista: locais, aviso: null };
   try {
     const rows = await todas(() => {
-      let q = D.sb.from("movimentos").select("client_id,tipo,subtipo,codigo,data,quantidade,referencia,cod_documento,observacoes,origem,criado_em").gte("data", desde).order("data").order("id");
+      let q = D.sb.from("movimentos").select("client_id,tipo,subtipo,codigo,data,quantidade,referencia,cod_documento,observacoes,origem,criado_em")
+        .gte("data", desde).eq("anulado", false).order("data").order("id");
       if (!incluirExcel) q = q.neq("origem", "excel");
       return q;
     });
@@ -311,4 +323,83 @@ async function registarEncomenda(forn, email, linhas){
 function ultimaEncomenda(codigo){
   for (const e of DB.encomendas || []){ const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade }; }
   return null;
+}
+
+/* ---------------------------------------------------------------------
+   Movimentos: procura, correção e anulação pelo gestor (com histórico)
+   No Supabase as regras (RLS + triggers) garantem que só gestores corrigem,
+   que há motivo e que tudo fica em movimentos_historico.
+   No modo demonstração aplica-se aos movimentos guardados no tablet.
+   --------------------------------------------------------------------- */
+const COLS_MOV = "id,client_id,tipo,subtipo,codigo,data,quantidade,referencia,cod_documento,observacoes,origem,dispositivo,criado_em,anulado,anulado_motivo,alterado_em,alterado_motivo";
+const movDoServidor = r => ({ id: r.client_id, sid: r.id, modo: r.tipo, tipo: r.subtipo, c: r.codigo, data: r.data, qt: +r.quantidade, ref: r.referencia || "",
+  doc: r.cod_documento || "", obs: r.observacoes || "", origem: r.origem, disp: r.dispositivo || "", ts: Date.parse(r.criado_em),
+  anulado: r.anulado, anuladoMotivo: r.anulado_motivo || "", alteradoEm: r.alterado_em, alteradoMotivo: r.alterado_motivo || "" });
+
+/* f = { de, ate, q, tipo }  →  { lista, aviso }  (os do tablet ainda por enviar entram sempre) */
+async function procurarMovimentos(f){
+  const dentro = m => m.data >= f.de && m.data <= f.ate && (!f.tipo || m.modo === f.tipo);
+  const locais = MOVS.filter(dentro).map(m => ({ ...m, origem: "tablet", local: true }));
+  if (D.modo !== "supabase") return { lista: locais, aviso: null };
+  try {
+    let q = D.sb.from("movimentos").select(COLS_MOV).gte("data", f.de).lte("data", f.ate).order("data", { ascending: false }).order("id", { ascending: false }).limit(2000);
+    if (f.tipo) q = q.eq("tipo", f.tipo);
+    const t = (f.q || "").replace(/[,()*"\\]/g, " ").trim();
+    if (t){      // procura no código, na guia/obra e nas observações; a descrição procura-se nos artigos
+      const cods = filtrar(t).slice(0, 80).map(a => '"' + a.c.replace(/"/g, "") + '"');
+      q = q.or([`codigo.ilike.*${t}*`, `referencia.ilike.*${t}*`, `observacoes.ilike.*${t}*`, ...(cods.length ? [`codigo.in.(${cods.join(",")})`] : [])].join(","));
+    }
+    const { data, error } = await q; if (error) throw error;
+    const vistos = new Set(data.map(r => r.client_id)), loc = new Map(MOVS.map(m => [m.id, m]));
+    const lista = data.map(r => { const m = movDoServidor(r), l = loc.get(m.id); if (l){ m.local = true; m.enviadoEm = l.enviadoEm; m.erro = l.erro; } return m; })
+      .concat(locais.filter(m => !vistos.has(m.id)));
+    return { lista, aviso: data.length >= 2000 ? "Mostrados os 2000 mais recentes: reduza o intervalo de datas." : null };
+  } catch (e){
+    console.warn(e); return { lista: locais, aviso: "Sem ligação ao Supabase: só os movimentos deste tablet." };
+  }
+}
+/* campos: { modo, tipo, c, data, qt, ref, obs } */
+async function corrigirMovimento(m, campos, motivo){
+  if (!D.gestor) throw new Error("Só um gestor pode corrigir movimentos.");
+  if (!motivo) throw new Error("Indique o motivo da correção.");
+  if (!artigoPorCodigo(campos.c)) throw new Error("Código inexistente: " + campos.c);
+  if (D.modo === "supabase"){
+    precisaLigacao();
+    if (!m.sid) throw new Error("Este movimento ainda não foi enviado: anule-o e registe de novo.");
+    const { data, error } = await D.sb.from("movimentos").update({ tipo: campos.modo, subtipo: campos.tipo, codigo: campos.c, data: campos.data,
+      quantidade: campos.qt, referencia: campos.ref || null, observacoes: campos.obs || null, alterado_motivo: motivo }).eq("id", m.sid).select("id");
+    if (error) throw new Error(/motivo/.test(error.message) ? "Indique o motivo da correção." : error.message);
+    if (!data.length) throw new Error("Sem permissão para corrigir (perfil de gestor?).");
+    const l = MOVS.find(x => x.id === m.id); if (l){ Object.assign(l, campos); guardarMovs(); }
+    await carregarServidor();
+    return;
+  }
+  const l = MOVS.find(x => x.id === m.id); if (!l) throw new Error("Movimento não encontrado");
+  (l.hist = l.hist || []).push({ acao: "CORRIGIR", antes: { ...l, hist: undefined }, motivo, em: new Date().toISOString() });
+  Object.assign(l, campos, { alteradoEm: new Date().toISOString(), alteradoMotivo: motivo }); guardarMovs();
+}
+async function anularMovimentoGestor(m, motivo, repor = false){
+  if (!D.gestor) throw new Error("Só um gestor pode anular movimentos.");
+  if (!motivo) throw new Error("Indique o motivo.");
+  if (D.modo === "supabase"){
+    precisaLigacao();
+    if (!m.sid) throw new Error("Este movimento ainda não foi enviado: use Anular na lista.");
+    const { data, error } = await D.sb.from("movimentos").update({ anulado: !repor, anulado_motivo: repor ? null : motivo, alterado_motivo: motivo }).eq("id", m.sid).select("id");
+    if (error) throw error;
+    if (!data.length) throw new Error("Sem permissão para anular (perfil de gestor?).");
+    const l = MOVS.find(x => x.id === m.id); if (l){ l.anulado = !repor; guardarMovs(); }
+    await carregarServidor();
+    return;
+  }
+  const l = MOVS.find(x => x.id === m.id); if (!l) throw new Error("Movimento não encontrado");
+  (l.hist = l.hist || []).push({ acao: repor ? "REPOR" : "ANULAR", motivo, em: new Date().toISOString() });
+  Object.assign(l, { anulado: !repor, anuladoMotivo: repor ? "" : motivo, alteradoEm: new Date().toISOString(), alteradoMotivo: motivo }); guardarMovs();
+}
+async function historicoMovimento(m){
+  if (D.modo !== "supabase") return (MOVS.find(x => x.id === m.id)?.hist || []).slice().reverse();
+  if (!m.sid) return [];
+  const { data, error } = await D.sb.from("movimentos_historico").select("acao,antes,depois,motivo,feito_em").eq("movimento_id", m.sid).order("id", { ascending: false });
+  if (error) throw error;
+  return data.map(h => ({ acao: h.acao, motivo: h.motivo, em: h.feito_em,
+    antes: h.antes && movDoServidor(h.antes), depois: h.depois && movDoServidor(h.depois) }));
 }

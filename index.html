@@ -116,12 +116,22 @@
         <button class="chip on" data-f="hoje">Hoje</button>
         <button class="chip" data-f="7">7 dias</button>
         <button class="chip" data-f="30">30 dias</button>
+        <button class="chip" data-f="int">Intervalo</button>
         <button class="chip" data-f="fila">Por enviar</button>
       </span>
-      <input class="input" id="mv-busca" placeholder="Filtrar por código, obra…">
+      <span class="grupo" id="mv-int" hidden>
+        <label class="campo"><span>De</span><input type="date" id="mv-de"></label>
+        <label class="campo"><span>Até</span><input type="date" id="mv-ate"></label>
+      </span>
+    </div>
+    <div class="barra">
+      <input class="input" id="mv-busca" placeholder="Artigo (código ou descrição), obra, guia…">
+      <select class="input curto" id="mv-tipo"><option value="">Entradas e saídas</option><option value="ENTRADA">Só entradas</option><option value="SAIDA">Só saídas</option></select>
+      <label class="chip so-gestor"><input type="checkbox" id="mv-corr"> Só corrigidos e anulados</label>
       <span class="esp"></span>
       <span id="mv-info" class="muted"></span>
     </div>
+    <p class="muted nota" id="mv-ajuda"></p>
     <div class="scroll" id="t-movs"></div>
   </section>
 
@@ -277,6 +287,26 @@
         <div class="barra"><button class="btn" id="b-demo" hidden>Repor a demonstração</button></div>
       </div>
     </div>
+    <!-- Teste da pistola: confirma Enter no fim, teclado/país certo e velocidade -->
+    <div class="info pistola">
+      <h2>Testar a pistola</h2>
+      <p>Pique este código com a pistola (sem tocar em nenhum campo). A app verifica se a pistola está bem configurada.</p>
+      <div class="pist-grid">
+        <div class="pist-cb"><div id="pt-cb"></div><div class="mono" id="pt-txt"></div></div>
+        <div id="pt-res"><p class="muted">À espera de uma leitura…</p></div>
+      </div>
+      <label class="opcao">Tempo máximo entre caracteres de uma leitura
+        <select class="input curto" id="o-rajada"><option value="30">30 ms</option><option value="50">50 ms (recomendado)</option><option value="80">80 ms</option><option value="120">120 ms (Bluetooth lento)</option></select></label>
+      <details><summary>Como configurar a pistola Zebra</summary>
+        <ol class="passos">
+          <li>Modo <b>teclado USB (USB HID Keyboard)</b>. Num modelo Bluetooth (ex.: DS2278, LI4278), emparelhar com o tablet como <b>teclado Bluetooth (HID)</b>.</li>
+          <li>Acrescentar o sufixo <b>Enter</b> depois de cada leitura (<i>Add an Enter Key / Carriage Return</i>).</li>
+          <li><b>País do teclado</b> da pistola igual ao idioma do teclado do tablet (ex.: ambos Português). Se não forem iguais, "-", "/" e "," chegam trocados.</li>
+          <li>Simbologia <b>Code 128</b> ativa (vem ativa de fábrica).</li>
+        </ol>
+        <p class="muted">Os códigos de configuração estão no guia da pistola (<i>Product Reference Guide</i>) ou no programa gratuito 123Scan da Zebra. Muitas pistolas já vêm em teclado USB com Enter, e nesse caso basta ligar.</p>
+      </details>
+    </div>
   </section>
 </main>
 
@@ -352,6 +382,28 @@
     <button class="btn pri" id="me-outlook"><svg class="ic"><use href="#i-email"/></svg>Abrir email no Outlook</button></div>
 </div></div>
 
+<!-- Correção de um movimento (só gestores): tudo fica no histórico, com o motivo -->
+<div class="modal" id="m-mov"><div class="caixa">
+  <div class="cab"><b id="mm-tit">Corrigir movimento</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <form class="corpo form-art" id="f-mov" autocomplete="off">
+    <p class="larg muted" id="mm-info"></p>
+    <label class="campo-f"><span>Tipo</span><select id="mm-modo"><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option></select></label>
+    <label class="campo-f"><span>Subtipo</span><select id="mm-tipo"></select></label>
+    <label class="campo-f"><span>Artigo (código)</span><input id="mm-c" list="l-codigos" data-leitura></label>
+    <p class="campo-f muted" id="mm-desc"></p>
+    <label class="campo-f"><span>Data</span><input id="mm-data" type="date"></label>
+    <label class="campo-f"><span>Quantidade</span><input id="mm-qt" inputmode="decimal"></label>
+    <label class="campo-f"><span id="mm-ref-l">Guia / obra</span><input id="mm-ref"></label>
+    <label class="campo-f"><span>Observações</span><input id="mm-obs"></label>
+    <label class="campo-f larg obrig"><span>Motivo da correção ou anulação (obrigatório)</span><input id="mm-motivo" placeholder="ex.: quantidade trocada, artigo errado, registo em duplicado"></label>
+    <div class="larg" id="mm-hist"></div>
+  </form>
+  <div class="pe"><span class="erro" id="mm-erro"></span>
+    <button class="btn perigo" id="mm-anular">Anular movimento</button>
+    <button class="btn pri" id="mm-guardar">Guardar correção</button></div>
+</div></div>
+<datalist id="l-codigos"></datalist>
+
 <div class="modal" id="m-dlg"><div class="caixa peq">
   <div class="corpo txt"><p id="dlg-txt"></p><input class="input" id="dlg-input" hidden></div>
   <div class="pe"><button class="btn" id="dlg-nao">Cancelar</button><button class="btn pri" id="dlg-sim">OK</button></div>
@@ -368,6 +420,7 @@
 <script src="js/demo.js"></script>
 <script src="js/dados.js"></script>
 <script src="js/mapa.js"></script>
+<script src="js/movimentos.js"></script>
 <script src="js/gestao.js"></script>
 <script src="js/app.js"></script>
 </body>

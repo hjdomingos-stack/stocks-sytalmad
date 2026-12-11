@@ -307,6 +307,31 @@ tr[data-gart]:hover td{background:#fffbe6}
 .pedido{font-size:13px;color:#1f4f7a;font-weight:600;margin-top:2px}
 .btn.enc{white-space:nowrap;min-height:40px;padding:8px 12px}
 
+/* ---------- movimentos ---------- */
+tr.anulado td{color:#8b8f94}
+tr.anulado td.cod,tr.anulado td.n{text-decoration:line-through}
+.motivo{font-size:13px;color:var(--ink2);margin-top:2px}
+td.acoes{white-space:nowrap;text-align:right}
+td.acoes .btn{min-height:38px;padding:7px 11px;margin-left:4px}
+.input.curto{min-width:0;width:auto}
+.obrig input{border-color:var(--ink)!important;background:#fffbe6!important}
+.erro-txt{color:var(--erro)!important;font-weight:600}
+#mm-hist h3{font:700 18px var(--disp);margin:12px 0 6px}
+.hist-l{padding:8px 10px;border-left:3px solid var(--linha);margin:6px 0;background:#f7f6f2;border-radius:0 6px 6px 0;font-size:14px}
+
+/* ---------- teste da pistola (Definições) ---------- */
+.pistola{margin-top:14px}
+.pist-grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:18px;align-items:start;margin:10px 0}
+.pist-cb{background:#fff;box-shadow:0 0 0 1px var(--linha);border-radius:8px;padding:14px;text-align:center}
+.pist-cb svg{width:100%;height:80px;display:block}
+.pist-cb .mono{margin-top:6px;font-weight:700}
+.pt-l{padding:8px 12px;border-radius:8px;margin-bottom:6px;font-size:15px}
+.pt-l.ok{background:#e6f4ec}.pt-l.ok b{color:var(--entrada)}
+.pt-l.mau{background:#fdecea}.pt-l.mau b{color:var(--erro)}
+.pt-l div{color:var(--ink2);margin-top:2px}
+.passos{margin:8px 0;padding-left:22px}.passos li{margin:6px 0}
+.pistola details summary{cursor:pointer;font-weight:600;padding:8px 0}
+
 /* ---------- formulário de artigo ---------- */
 .form-art{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;padding:6px 18px 14px;overflow:auto}
 .form-art .larg,.form-art .opcao,.form-art .aviso-campo{grid-column:1/-1}
@@ -373,7 +398,7 @@ tr[data-gart]:hover td{background:#fffbe6}
   table{font-size:13px}th,td{padding:8px 6px}
   .input{min-width:0;flex:1 1 100%}
   .form-art{grid-template-columns:minmax(0,1fr)}
-  .me-para{grid-template-columns:minmax(0,1fr)}
+  .me-para,.pist-grid{grid-template-columns:minmax(0,1fr)}
   .fc-l{grid-template-columns:minmax(0,1fr)}
 }
 @media print{

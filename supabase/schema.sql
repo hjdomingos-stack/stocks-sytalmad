@@ -90,15 +90,21 @@ create table if not exists public.movimentos (
     (tipo = 'ENTRADA' and subtipo in ('NORMAL','DEVOLUÇÃO')) or
     (tipo = 'SAIDA'   and subtipo in ('NORMAL','ACERTO')))
 );
+-- Correções (só gestores) e anulações sem apagar: o movimento fica, riscado, com o motivo.
+alter table public.movimentos add column if not exists anulado         boolean not null default false;
+alter table public.movimentos add column if not exists anulado_motivo  text;
+alter table public.movimentos add column if not exists alterado_em     timestamptz;
+alter table public.movimentos add column if not exists alterado_por    uuid;
+alter table public.movimentos add column if not exists alterado_motivo text;   -- o cliente envia-o em cada correção
 create index if not exists movimentos_codigo_idx on public.movimentos (codigo);
 create index if not exists movimentos_data_idx   on public.movimentos (data);
 
 -- O histórico do Excel tem códigos que não existem no STOCK (ex.: ESQ460).
--- Esses entram como estão; os movimentos novos só aceitam códigos existentes.
+-- Esses entram como estão; os movimentos novos (e qualquer correção de código) só aceitam códigos existentes.
 create or replace function public.movimentos_valida_codigo() returns trigger
 language plpgsql as $$
 begin
-  if new.origem <> 'excel' and not exists (select 1 from public.artigos where codigo = new.codigo) then
+  if (tg_op = 'UPDATE' or new.origem <> 'excel') and not exists (select 1 from public.artigos where codigo = new.codigo) then
     raise exception 'Código inexistente no STOCK: %', new.codigo using errcode = '23503';
   end if;
   return new;
@@ -106,6 +112,58 @@ end $$;
 drop trigger if exists movimentos_valida_codigo on public.movimentos;
 create trigger movimentos_valida_codigo before insert or update of codigo on public.movimentos
   for each row execute function public.movimentos_valida_codigo();
+
+-- ---------------------------------------------------------------------
+--  Histórico de alterações dos movimentos (auditoria). Escrito só pelos
+--  triggers: guarda a linha antes e depois, quem, quando e porquê.
+-- ---------------------------------------------------------------------
+create table if not exists public.movimentos_historico (
+  id           bigint generated always as identity primary key,
+  movimento_id bigint not null,
+  client_id    text,
+  acao         text not null check (acao in ('CORRIGIR','ANULAR','REPOR','APAGAR')),
+  antes        jsonb,
+  depois       jsonb,
+  motivo       text,
+  feito_por    uuid default auth.uid(),
+  feito_em     timestamptz not null default now()
+);
+create index if not exists movimentos_historico_mov_idx on public.movimentos_historico (movimento_id);
+
+-- Antes de corrigir: exige motivo e carimba quem/quando. Não deixa mudar a origem nem quem criou.
+create or replace function public.movimentos_antes_corrigir() returns trigger
+language plpgsql as $$
+begin
+  if coalesce(trim(new.alterado_motivo), '') = '' then
+    raise exception 'Indique o motivo da correção' using errcode = '23514';
+  end if;
+  new.id := old.id; new.client_id := old.client_id; new.origem := old.origem;
+  new.criado_por := old.criado_por; new.criado_em := old.criado_em;
+  new.alterado_em := now(); new.alterado_por := auth.uid();
+  return new;
+end $$;
+drop trigger if exists movimentos_antes_corrigir on public.movimentos;
+create trigger movimentos_antes_corrigir before update on public.movimentos
+  for each row execute function public.movimentos_antes_corrigir();
+
+-- Depois de corrigir/anular/apagar: escreve no histórico (security definer: os utilizadores não escrevem lá diretamente).
+create or replace function public.movimentos_registar_historico() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    insert into public.movimentos_historico (movimento_id, client_id, acao, antes, motivo)
+    values (old.id, old.client_id, 'APAGAR', to_jsonb(old), 'Anulado por quem registou (dentro de 30 min)');
+    return old;
+  end if;
+  insert into public.movimentos_historico (movimento_id, client_id, acao, antes, depois, motivo)
+  values (new.id, new.client_id,
+          case when new.anulado and not old.anulado then 'ANULAR' when old.anulado and not new.anulado then 'REPOR' else 'CORRIGIR' end,
+          to_jsonb(old), to_jsonb(new), coalesce(new.anulado_motivo, new.alterado_motivo));
+  return new;
+end $$;
+drop trigger if exists movimentos_registar_historico on public.movimentos;
+create trigger movimentos_registar_historico after update or delete on public.movimentos
+  for each row execute function public.movimentos_registar_historico();
 
 -- ---------------------------------------------------------------------
 --  Definições gerais (tamanho do armazém, etc.)
@@ -147,7 +205,7 @@ create view public.v_stock with (security_invoker = on) as
 with hist as (
   select greatest((max(data) - min(data)) / 30.44, 0) as meses,
          max(data) as ult_saida_geral
-  from public.movimentos where tipo = 'SAIDA'
+  from public.movimentos where tipo = 'SAIDA' and not anulado
 ), m as (
   select codigo,
          sum(quantidade) filter (where tipo = 'ENTRADA')                          as entradas,
@@ -157,7 +215,7 @@ with hist as (
          count(*)        filter (where tipo = 'SAIDA')                            as n_saidas,
          max(data)       filter (where tipo = 'SAIDA')                            as ultima_saida,
          max(data)       filter (where tipo = 'ENTRADA')                          as ultima_entrada
-  from public.movimentos group by codigo
+  from public.movimentos where not anulado group by codigo        -- os anulados não contam
 ), s as (
   select a.*, c.valor_unit, e.codigo as localizacao,
          coalesce(m.entradas, 0)   as entradas,
@@ -190,12 +248,12 @@ from s cross join hist;
 -- Movimentos de códigos que não existem no STOCK (para corrigir)
 create view public.v_movimentos_orfaos with (security_invoker = on) as
 select m.* from public.movimentos m
-where not exists (select 1 from public.artigos a where a.codigo = m.codigo);
+where not m.anulado and not exists (select 1 from public.artigos a where a.codigo = m.codigo);
 
 -- ---------------------------------------------------------------------
 --  Segurança (Row Level Security): só utilizadores com login.
---  Movimentos não se editam; só se anulam nos 15 min seguintes, por quem
---  os criou. Correções fazem-se com um movimento contrário (como no Excel).
+--  Movimentos: quem registou pode anular (apagar) nos 30 min seguintes.
+--  Depois disso só um gestor corrige ou anula, sempre com motivo e histórico.
 -- ---------------------------------------------------------------------
 alter table public.artigos           enable row level security;
 alter table public.artigos_custos    enable row level security;
@@ -256,7 +314,14 @@ drop policy if exists movimentos_criar on public.movimentos;
 create policy movimentos_criar on public.movimentos for insert to authenticated with check (true);
 drop policy if exists movimentos_anular on public.movimentos;
 create policy movimentos_anular on public.movimentos for delete to authenticated
-  using (criado_por = auth.uid() and criado_em > now() - interval '15 minutes');
+  using (criado_por = auth.uid() and criado_em > now() - interval '30 minutes');
+drop policy if exists movimentos_corrigir on public.movimentos;
+create policy movimentos_corrigir on public.movimentos for update to authenticated
+  using (public.e_gestor()) with check (public.e_gestor());
+
+alter table public.movimentos_historico enable row level security;
+drop policy if exists historico_gestor on public.movimentos_historico;
+create policy historico_gestor on public.movimentos_historico for select to authenticated using (public.e_gestor());
 
 -- Fornecedores e encomendas: quem encomenda (operador ou gestor) guarda o email e regista o pedido.
 alter table public.fornecedores enable row level security;
@@ -275,7 +340,7 @@ begin
   update public.artigos a set ja_encomendado = false
   where a.codigo = new.codigo and a.ja_encomendado
     and a.qt_inicial + coalesce((select sum(case when m.tipo = 'ENTRADA' then m.quantidade else -m.quantidade end)
-                                 from public.movimentos m where m.codigo = a.codigo), 0) >= a.stock_minimo;
+                                 from public.movimentos m where m.codigo = a.codigo and not m.anulado), 0) >= a.stock_minimo;
   return null;
 end $$;
 drop trigger if exists movimentos_encomenda_chegou on public.movimentos;
@@ -288,5 +353,7 @@ grant select, insert, update on public.fornecedores to authenticated;
 grant select, insert on public.encomendas to authenticated;
 grant select, insert, update, delete on public.artigos, public.artigos_custos, public.armazem_elementos, public.definicoes to authenticated;
 grant select on public.perfis to authenticated;
-grant select, insert, delete on public.movimentos to authenticated;
+grant select, insert, update, delete on public.movimentos to authenticated;
+grant select on public.movimentos_historico to authenticated;
+revoke all on public.movimentos_historico from anon;
 grant select on public.v_stock, public.v_movimentos_orfaos to authenticated;

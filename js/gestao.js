@@ -1,6 +1,12 @@
 "use strict";
 /* =====================================================================
-   Encomendas (todos) · Gestão: artigos e análises (só gestores)
+   ENCOMENDAS (todos os perfis) e GESTÃO (só gestores)
+   - Encomendas: artigos com stock abaixo do mínimo, por fornecedor; marcar
+     "encomendado"; encomendar por email (Outlook) com quantidades.
+   - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
+   - Gestão → Análises: indicadores como a folha PAINEL do Excel.
+   Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
+   artigos_custos só é legível por gestores, por isso para operadores vem 0.
    ===================================================================== */
 const G = { aba: "artigos", enc: "por", fil: "todos", ord: "c", desc: false };
 

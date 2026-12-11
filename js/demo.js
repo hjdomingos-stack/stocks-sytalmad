@@ -1,5 +1,12 @@
 "use strict";
-/* Dados fictícios para o modo demonstração (não são os dados reais da fábrica). */
+/* =====================================================================
+   Modo DEMONSTRAÇÃO: usado quando não há Supabase configurado (ou sem login).
+   - Sem js/demo-dados.js: artigos fictícios (abaixo).
+   - Com js/demo-dados.js (gerado por ferramentas/excel_para_supabase.py --demo,
+     fica fora do Git porque tem dados reais): artigos reais da carga inicial,
+     com algumas localizações atribuídas por palavra da descrição.
+   O layout do armazém aqui é só um exemplo (30 × 20 m).
+   ===================================================================== */
 function dadosDemo(){
   let n = 0;
   const A = (c, d, f, s, m, v, loc, niv) => ({ c, d, f, s, m, v, loc, niv, u: "", e: "", je: false, obs: "", qi: s, di: "2026-01-05",

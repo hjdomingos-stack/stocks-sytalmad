@@ -1,27 +1,55 @@
 "use strict";
 /* =====================================================================
-   Interface
+   INTERFACE: ecrã Picar, pistola, etiquetas, exportar, definições,
+   navegação entre separadores e arranque da app.
+
+   Onde está cada coisa (ficheiros carregados por esta ordem no index.html):
+     js/util.js        utilitários: $, LS (localStorage), chave(), números, sons, CSV, Code 128
+     js/config.js      URL e chave do Supabase (vazios = modo demonstração)
+     js/demo-dados.js  (opcional, fora do Git) dados reais para a demonstração
+     js/demo.js        dados fictícios e layout de exemplo
+     js/dados.js       camada de dados: Supabase, cópia local, fila offline, gravações
+     js/mapa.js        mapa 2D do armazém
+     js/movimentos.js  ecrã Movimentos: procurar, anular, corrigir (gestor)
+     js/gestao.js      Encomendas (todos) e Gestão (artigos, análises; só gestores)
+     js/app.js         este ficheiro
+
+   Estado principal deste ficheiro:
+     CTX   contexto da picagem (modo ESCOLHER/ENTRADA/SAIDA, guia, obra, subtipo)
+     OPC   opções do tablet (Definições)
+     pend  artigo picado à espera de confirmação { art, qt, novo }
+     vista separador visível ("picar", "mapa", "movs", ...)
    ===================================================================== */
 let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
-let OPC = Object.assign({ auto: true, som: true, neg: true }, LS.get("sy_opc", {}));
-let pend = null;            // artigo a ser picado: { art, qt, novo }
-let vista = "picar", filtroMov = "hoje", copiarLista = [];
+let OPC = Object.assign({ auto: true, som: true, neg: true, rajada: 50 }, LS.get("sy_opc", {}));
+let pend = null;            // artigo a ser picado: { art, qt, novo } (novo = a próxima tecla substitui a quantidade)
+let vista = "picar", copiarLista = [];
 const TIPOS = { ENTRADA: ["NORMAL", "DEVOLUÇÃO"], SAIDA: ["NORMAL", "ACERTO"] };
 const guardarCtx = () => LS.set("sy_ctx", CTX);
 Som.ativo = OPC.som;
 
 /* ---------------------------------------------------------------------
-   Pistola (modo teclado/HID): os caracteres chegam em rajada e terminam com ENTER.
-   Fora de campos de texto tudo conta como leitura; dentro de um campo só uma rajada.
+   Pistola Zebra em modo teclado (USB HID ou Bluetooth HID) com sufixo ENTER.
+   A pistola "escreve" o código muito depressa e carrega em Enter. Por isso:
+   - fora de campos de texto, tudo o que se escreve até ao Enter é uma leitura;
+   - dentro de um campo só conta como leitura uma RAJADA: caracteres a menos
+     de OPC.rajada ms uns dos outros (uma pessoa a escrever é mais lenta).
+     Nesse caso o texto lido sai do campo e é tratado como leitura.
+   - campos com o atributo data-leitura recebem o código lido (ex.: código de
+     um artigo novo) em vez de o tratar como leitura.
+   O teste em Definições → "Testar a pistola" usa ULT_LEITURA.
    --------------------------------------------------------------------- */
-let buf = [], ultT = 0;
+let buf = [], ultT = 0, ULT_LEITURA = null;
 const emCampo = el => el && el.matches && el.matches("input:not([type=checkbox]):not([type=file]),textarea,select");
 document.addEventListener("keydown", e => {
   if (!$("#login").hidden) return;
   const t = performance.now(), alvo = e.target, campo = emCampo(alvo);
   if (e.key === "Enter"){
     const txt = buf.map(b => b.ch).join("");
-    const rajada = buf.length >= 3 && buf.every((b, i) => i === 0 || b.t - buf[i - 1].t < 50);
+    const gaps = buf.slice(1).map((b, i) => b.t - buf[i].t);
+    const rajada = buf.length >= 3 && gaps.every(g => g < OPC.rajada);
+    ULT_LEITURA = { txt, n: buf.length, max: gaps.length ? Math.max(...gaps) : 0, media: gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0, rajada, campo };
+    clearTimeout(_tSemEnter);
     buf = []; mostrarBuf();
     if (campo){
       if (!rajada){ if (alvo.id === "c-guia" || alvo.id === "c-obra") alvo.blur(); return; }
@@ -35,16 +63,19 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey){
-    if (campo && t - ultT > 80) buf = [];
+    if (campo && t - ultT > OPC.rajada + 30) buf = [];
     buf.push({ ch: e.key, t }); ultT = t;
+    if (vista === "config"){ clearTimeout(_tSemEnter); _tSemEnter = setTimeout(semEnter, 600); }   // teste: a pistola não mandou Enter?
     if (!campo){ e.preventDefault(); mostrarBuf(); }
   } else if (!campo && e.key === "Backspace"){ e.preventDefault(); buf.pop(); mostrarBuf(); }
   else if (!campo && e.key === "Escape"){ buf = []; mostrarBuf(); fecharModais(); }
 }, true);
 document.addEventListener("focusout", e => { if (emCampo(e.target)) buf = []; });
+let _tSemEnter;
 function mostrarBuf(){ const el = $("#buf"); if (el) el.textContent = buf.map(b => b.ch).join(""); }
 
 function lido(txt){
+  if (vista === "config") return resultadoTeste(txt);          // em Definições, qualquer leitura é o teste da pistola
   const k = chave(txt);
   if (k.startsWith("#")) return comando(k);
   const lista = INDICE.get(k);
@@ -172,7 +203,6 @@ function render(){
       ${i === 0 && podeAnular(m) ? `<button data-anular="${m.id}">Anular</button>` : "<span></span>"}</div>`).join("") : "";
   renderEstado();
 }
-const podeAnular = m => !m.enviadoEm || Date.now() - m.ts < 14 * 60 * 1000;
 function iconeSinc(m){
   if (D.modo !== "supabase" || !m.id) return "";
   return m.erro ? `<span class="sinc-i erro" title="${esc(m.erro)}">erro</span>` : m.enviadoEm ? `<span class="sinc-i">✓ enviado</span>` : `<span class="sinc-i">por enviar</span>`;
@@ -191,34 +221,7 @@ function renderEstado(){
 }
 D.aoMudar = () => { renderEstado(); aplicarPapel(); contarEncomendar(); if (vista === "picar") render(); };
 
-/* ---------------------------------------------------------------------
-   Movimentos
-   --------------------------------------------------------------------- */
-async function renderMovs(){
-  const dias = { hoje: 0, 7: 6, 30: 29 }[filtroMov];
-  const d = new Date(); d.setDate(d.getDate() - (dias || 0));
-  const desde = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  let lista;
-  if (filtroMov === "fila") lista = porEnviar();
-  else {
-    $("#mv-info").textContent = "A carregar…";
-    const r = await movimentosDesde(desde, true);
-    lista = r.lista; $("#mv-info").textContent = r.aviso || "";
-  }
-  const q = chave($("#mv-busca").value);
-  if (q) lista = lista.filter(m => chave(`${m.c} ${m.ref} ${m.d || ""}`).includes(q));
-  lista = lista.slice().sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.ts || 0) - (a.ts || 0));
-  const loc = new Map(MOVS.map(m => [m.id, m]));
-  $("#mv-info").textContent ||= `${lista.length} movimentos`;
-  $("#t-movs").innerHTML = !lista.length ? `<div class="vazio-tab">Sem movimentos.</div>` : `<table>
-    <tr><th></th><th>Data</th><th>Código</th><th>Descrição</th><th>Qtd</th><th>Guia / Obra</th><th>Tipo</th><th></th></tr>
-    ${lista.slice(0, 800).map(m => { const l = loc.get(m.id); const a = artigoPorCodigo(m.c); return `<tr class="${l?.erro ? "erro" : ""}">
-      <td><span class="t ${m.modo}">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span></td>
-      <td>${dataPT(m.data)}</td><td class="cod">${esc(m.c)}</td><td>${esc(m.d || a?.d || "")}</td><td class="n">${fmt(m.qt)}</td>
-      <td>${esc(m.ref)}</td><td>${esc(m.tipo)}</td>
-      <td style="white-space:nowrap">${l ? iconeSinc(l) + (l.erro ? ` <small>${esc(l.erro)}</small>` : "") + (podeAnular(l) ? ` <button class="btn" data-anular="${l.id}">Anular</button>` : "") : `<small class="muted">${m.origem === "excel" ? "carga inicial" : "outro tablet"}</small>`}</td></tr>`; }).join("")}
-  </table>`;
-}
+/* (o ecrã Movimentos está em js/movimentos.js) */
 
 /* ---------------------------------------------------------------------
    Exportar (plano B)
@@ -268,6 +271,38 @@ function filtrar(q, lista = DB.artigos){
   const t = chave(q).split(/\s+/).filter(Boolean);
   return lista.filter(a => { const h = chave(`${a.c} ${a.d} ${a.f} ${textoLocal(a)}`); return t.every(p => h.includes(p)); });
 }
+/* ---------------------------------------------------------------------
+   Teste da pistola (Definições). O código de teste tem letras, números e
+   os símbolos que mudam de sítio entre teclados de países diferentes.
+   --------------------------------------------------------------------- */
+const CODIGO_TESTE = "SY-Teste/1,5.9";
+function renderTestePistola(){
+  $("#pt-cb").innerHTML = svgCodigo(CODIGO_TESTE); $("#pt-txt").textContent = CODIGO_TESTE;
+  $("#o-rajada").value = String(OPC.rajada);
+}
+function semEnter(){
+  if (vista !== "config" || !buf.length || emCampo(document.activeElement)) return;
+  const txt = buf.map(b => b.ch).join(""); buf = [];
+  $("#pt-res").innerHTML = linhaTeste(false, "Não chegou o <b>Enter</b> no fim da leitura", `Chegou "${esc(txt)}" mas sem Enter. Configure o sufixo Enter na pistola (passo 2 em baixo).`);
+  som("erro");
+}
+const linhaTeste = (ok, titulo, txt = "") => `<div class="pt-l ${ok ? "ok" : "mau"}"><b>${ok ? "✓" : "✕"} ${titulo}</b>${txt ? `<div>${txt}</div>` : ""}</div>`;
+function resultadoTeste(txt){
+  const L = ULT_LEITURA || { max: 0, media: 0, rajada: true };
+  const igual = txt === CODIGO_TESTE, quase = !igual && chave(txt) === chave(CODIGO_TESTE);
+  const art = !igual && !quase && INDICE.get(chave(txt));
+  $("#pt-res").innerHTML =
+    linhaTeste(true, "Enter no fim da leitura") +
+    (igual ? linhaTeste(true, "Caracteres certos", "Letras, números e símbolos chegam como estão no código.")
+      : quase ? linhaTeste(true, "Caracteres certos (maiúsculas trocadas)", `Chegou "${esc(txt)}". Não faz mal: a app ignora maiúsculas/minúsculas. Veja se o Caps Lock está ligado.`)
+      : art ? linhaTeste(true, "Leitura de um artigo", `Leu o artigo ${esc(art[0].c)}. Para o teste completo pique o código de teste ao lado.`)
+      : linhaTeste(false, "Caracteres trocados", `Esperado "${esc(CODIGO_TESTE)}", chegou "${esc(txt)}". Ponha o país do teclado da pistola igual ao do tablet (passo 3).`)) +
+    linhaTeste(L.rajada || L.campo === false, `Velocidade: ${Math.round(L.media)} ms em média, ${Math.round(L.max)} ms no máximo`,
+      L.max < OPC.rajada ? "Reconhecida como pistola, mesmo com um campo de texto selecionado."
+        : `Mais lenta que o limite de ${OPC.rajada} ms: fora dos campos funciona, mas dentro de um campo pode ser confundida com teclado. Suba o limite em baixo.`);
+  som(igual || quase || art ? "ok" : "erro");
+}
+
 /* ---------------------------------------------------------------------
    Etiquetas
    --------------------------------------------------------------------- */
@@ -371,7 +406,7 @@ async function irPara(v){
   if (v === "etiquetas") renderEtiquetas();
   if (v === "encomendas") renderEncomendas();
   if (v === "gestao") renderGestao();
-  if (v === "config") renderConfig();
+  if (v === "config"){ renderConfig(); renderTestePistola(); }
   if (v === "mapa") Mapa.mostrar();
   if (v === "exportar" && !$("#x-desde").value){ const d = new Date(); $("#x-desde").value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`; }
 }
@@ -388,7 +423,8 @@ document.addEventListener("click", async e => {
     else if (d.tipo){ CTX.modo === "ENTRADA" ? CTX.tipoE = d.tipo : CTX.tipoS = d.tipo; guardarCtx(); render(); }
     else if (d.anular){ await anularMovimento(d.anular); render(); if (vista === "movs") renderMovs(); toast("Registo anulado"); }
     else if (d.cod){ const a = artigoPorCodigo(d.cod); if (a){ if (b.closest("#mapa-res")){ $("#mapa-busca").value = ""; Mapa.lido(a); } else escolher(a); } }
-    else if (d.f){ filtroMov = d.f; $$("[data-f]").forEach(x => x.classList.toggle("on", x === b)); renderMovs(); }
+    else if (d.f){ MV.f = d.f; if (d.f === "int" && !$("#mv-de").value){ $("#mv-de").value = intervaloMovs().de; $("#mv-ate").value = hoje(); } renderMovs(); }
+    else if (d.mvcorr) abrirCorrecao(MV.lista[+d.mvcorr]);
     else if (d.xmov) exportarMovs(d.xmov);
     else if (d.xcop) abrirCopiar(d.xcop);
     else if (d.vermapa){ const a = artigoPorCodigo(d.vermapa); irPara("mapa"); setTimeout(() => Mapa.lido(a), 50); }
@@ -423,6 +459,8 @@ document.addEventListener("click", async e => {
       case "b-imprimir": imprimir(); break;
       case "b-imprimir-cmd": imprimir("comandos"); break;
       case "g-novo": abrirArtigo(null); break;
+      case "mm-guardar": guardarCorrecao(false); break;
+      case "mm-anular": guardarCorrecao(true); break;
       case "me-outlook": enviarEncomenda("outlook"); break;
       case "me-web": enviarEncomenda("web"); break;
       case "me-copiar": enviarEncomenda("copiar"); break;
@@ -465,7 +503,12 @@ $("#c-guia").addEventListener("input", e => { CTX.refE = e.target.value; guardar
 $("#c-obra").addEventListener("input", e => { CTX.refS = e.target.value; guardarCtx(); });
 $("#m-busca").addEventListener("input", renderProcura);
 $("#m-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#m-res .res"); if (r) r.click(); } });
-$("#mv-busca").addEventListener("input", () => renderMovs());
+let _tBusca;   // a procura de movimentos vai ao servidor: espera que se pare de escrever
+$("#mv-busca").addEventListener("input", () => { clearTimeout(_tBusca); _tBusca = setTimeout(renderMovs, 350); });
+["#mv-tipo", "#mv-corr", "#mv-de", "#mv-ate"].forEach(s => $(s).addEventListener("change", () => renderMovs()));
+$("#mm-modo").addEventListener("change", () => preencherSubtipos());
+$("#mm-c").addEventListener("input", mostrarDescMov);
+$("#f-mov").addEventListener("submit", e => { e.preventDefault(); guardarCorrecao(false); });
 $("#g-busca").addEventListener("input", () => renderGArtigos());
 $("#m-enc").addEventListener("input", e => {
   const t = e.target, d = t.dataset;
@@ -479,6 +522,7 @@ $("#m-enc").addEventListener("keydown", e => { if (e.key === "Enter" && e.target
 $("#o-papel").addEventListener("change", e => { D.papel = e.target.value; LS.set("sy_demo_papel", D.papel); aplicarPapel(); renderConfig(); });
 $("#f-artigo").addEventListener("submit", e => { e.preventDefault(); guardarFormArtigo(); });
 ["#e-busca", "#e-forn", "#e-local"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
+$("#o-rajada").addEventListener("change", e => { OPC.rajada = +e.target.value; LS.set("sy_opc", OPC); });
 ["auto", "som", "neg"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
 $("#f-login").addEventListener("submit", async e => {
   e.preventDefault(); $("#lg-erro").textContent = "";
