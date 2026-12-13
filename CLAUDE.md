@@ -22,7 +22,7 @@ App web (estática, sem build) para o tablet do armazém de uma fábrica: picar 
 | `js/app.js` | pistola (keydown global), ecrã Picar, etiquetas, exportar, definições, teste da pistola, navegação `irPara()`, cliques (delegação num único listener), arranque |
 | `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
 | `js/gestao.js` | Encomendas (todos): pesquisa, pedido numerado, envio (partilha no Android/iPad, `.eml` no Windows); Gestão (artigos, fornecedores, pedidos, análises; só gestor) |
-| `js/pedido-pdf.js` | PDF do pedido de encomenda (jsPDF em `vendor/`, carregado a pedido; logótipo em `img/`) |
+| `js/pedido-pdf.js` | PDF do pedido de encomenda (jsPDF em `vendor/`, carregado a pedido; logótipo em `img/`) e `verPdf()` (pré-visualização com o pdf.js, `isEvalSupported: false`) |
 | `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
 | `js/layout-armazem.js` | layout real do armazém (fonte única: demonstração + `supabase/layout_armazem.sql`) |
 | `js/demo.js` | modo demonstração (sem Supabase) |
@@ -41,6 +41,7 @@ Conceitos-chave:
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
 - Pedidos de encomenda: número gerado por trigger em `encomendas` (A + AAAAMM + 3 algarismos); dados do fornecedor em `fornecedores` (nif, morada, localidade, telefone); morada de entrega em `definicoes` chave `encomenda` (`DB.defEnc`).
 - Topo: estado da ligação + utilizador ligado (`perfis.nome` ou email) e perfil.
+- Versão nova: `verificarVersao()` em `app.js` compara o ETag/Last-Modified (ou o conteúdo) do index.html, js e css (não `vendor/`) de 3 em 3 min; se mudou, mostra a barra `#nova-versao`.
 - Códigos do fornecedor: tabela `codigos_fornecedor` (código de barras → artigo + unidades por leitura); em memória `CODIGOS` (chave → `{ cb, c, un }`), fila offline `COD_PEND`. Um código desconhecido no Picar abre a janela `m-assoc` (`abrirAssociar()` em `app.js`).
 
 ## Ramos e publicação
@@ -54,8 +55,25 @@ Conceitos-chave:
 - Com base de dados: `ferramentas/teste-local/README.md` (Postgres 16 + PostgREST v12 + `supabase-falso.js`; utilizadores armazem@teste.pt = operador, outro@teste.pt = gestor). Testes e2e com Playwright contra `http://localhost:54321/app/`.
 - Antes de commit: `node --check js/*.js`; correr o `schema.sql` duas vezes seguidas numa base limpa (idempotência); confirmar que o stock total da `v_stock` bate com o Excel após a carga.
 
-## Estado e próximos passos
-- Fase 1 feita: picar, mapa, movimentos com correções/auditoria, etiquetas, encomendas por email, gestão, análises, plano B, perfis, teste da pistola.
-- Por fazer: criar o projeto Supabase real e correr esquema + carga; criar utilizadores/gestor; publicar na Netlify a partir do ramo `main` (`netlify.toml`); correr `supabase/layout_armazem.sql` no Supabase; imprimir etiquetas; teste com a pistola e o tablet reais.
+## Estado e próximos passos (atualizado em dez. 2026)
+- **Em produção**: Supabase real (URL e anon key em `js/config.js`, plano gratuito por agora) com esquema, carga inicial e `layout_armazem.sql` corridos; Netlify publica o `main` sozinha (pré-visualização em cada PR).
+- **Feito**:
+  - Fase 1: picar, mapa, movimentos com correções/auditoria, etiquetas, encomendas, gestão, análises, plano B, perfis, teste da pistola.
+  - Ligação (URL/key) escondida ao operador; demonstração só com `?demo` no endereço.
+  - Layout real do armazém no mapa; a estante do artigo picado pisca.
+  - Códigos do fornecedor (opção do tablet, ligada de origem).
+  - Encomendas: pesquisa, pedido numerado em PDF, envio pelo Outlook (partilha no Android/iPad, `.eml` no Windows).
+  - Gestão → Fornecedores (fichas que pré-preenchem o email/PDF) e Gestão → Pedidos (lista, voltar a gerar o PDF).
+  - Utilizador ligado e perfil no topo.
+  - Aviso de versão nova da app (barra "Atualizar agora") e pré-visualização dos PDFs dentro da app.
+- **Sempre que o `schema.sql` mudar**: avisar o dono para o correr de novo no SQL Editor do Supabase (é idempotente). O Claude não tem acesso ao Supabase real (sem token); o dono corre o SQL à mão.
+- **Por fazer (dono)**: preencher os fornecedores em Gestão → Fornecedores e a morada de entrega (na janela da encomenda, como gestor); atribuir localizações aos artigos; imprimir etiquetas; testar com a pistola, o tablet e o Outlook reais; apagar no GitHub os ramos antigos já integrados.
+- **Migração final** (quando o Excel estiver atualizado): script de reset (apagar movimentos, histórico e encomendas; manter utilizadores, layout, localizações, fornecedores, definições, códigos do fornecedor) e nova carga a partir do Excel. Preparar num ramo e testar no Supabase falso antes.
 - Layout do armazém aprovado (dez. 2026): 20 × 5 m + dois recantos de 5 × 5 m, 39 estantes (filas A–I), paletes P1–P8, zona reservada R, posto do armazenista. Ver `docs/layout-armazem.md`. Para o mudar: editar `js/layout-armazem.js`, correr `node ferramentas/layout_para_sql.js`, subir `VERSAO_DEMO` em `dados.js` e correr o SQL no Supabase.
-- Ideias em aberto: gestão de utilizadores/perfis na app, etiquetas de localização das estantes, relatórios por obra.
+- **Ideias em aberto**:
+  - gestão de utilizadores/perfis na app;
+  - etiquetas de localização das estantes;
+  - relatórios por obra;
+  - receção por guia (resumo e diferenças) e lista de arrumação pelo percurso;
+  - enviar o pedido diretamente pela conta Microsoft 365 (Graph API, precisa de app no Azure);
+  - manter o mesmo nº de pedido quando se muda a encomenda antes de enviar.

@@ -444,7 +444,7 @@
         <label class="campo-f"><span>Prazo de entrega</span><input id="me-prazo" type="date"></label>
         <label class="campo-f"><span>Referência</span><input id="me-ref" autocomplete="off"></label>
         <label class="campo-f larg"><span>Observações (vão no PDF)</span><textarea id="me-obs" rows="2"></textarea></label>
-        <label class="campo-f larg"><span id="me-destino-l">Morada de entrega (DESTINO no PDF)</span><textarea id="me-destino" rows="4"></textarea></label>
+        <label class="campo-f larg"><span id="me-destino-l">Morada de entrega («Entregar em» no PDF)</span><textarea id="me-destino" rows="4"></textarea></label>
       </div>
       <p class="muted">Os dados do fornecedor ficam guardados para as próximas encomendas.</p>
     </details>
@@ -459,6 +459,7 @@
   </div>
   <div class="pe"><span class="erro" id="me-erro"></span>
     <button class="btn" id="me-copiar"><svg class="ic"><use href="#i-copiar"/></svg>Copiar texto</button>
+    <button class="btn" id="me-ver"><svg class="ic"><use href="#i-lupa"/></svg>Pré-visualizar</button>
     <button class="btn" id="me-pdf"><svg class="ic"><use href="#i-down"/></svg>Descarregar PDF</button>
     <button class="btn pri" id="me-outlook"><svg class="ic"><use href="#i-email"/></svg>Enviar por email (Outlook)</button></div>
 </div></div>
@@ -489,6 +490,18 @@
   <div class="corpo txt"><p id="dlg-txt"></p><input class="input" id="dlg-input" hidden></div>
   <div class="pe"><button class="btn" id="dlg-nao">Cancelar</button><button class="btn pri" id="dlg-sim">OK</button></div>
 </div></div>
+
+<!-- Pré-visualização de um PDF (desenhado com o pdf.js; ver verPdf() em js/pedido-pdf.js) -->
+<div class="modal" id="m-pdf"><div class="caixa larga">
+  <div class="cab"><b id="pv-tit">Pré-visualização</b><span class="esp"></span><button class="btn" id="pv-fechar">Fechar</button></div>
+  <div class="corpo pv-corpo" id="pv-paginas"></div>
+</div></div>
+
+<!-- Barra que aparece quando há uma versão nova da app publicada (ver verificarVersao() em app.js) -->
+<div class="nova-versao" id="nova-versao" hidden>
+  <span>Há uma versão nova da app.</span>
+  <button class="btn pri" id="b-atualizar">Atualizar agora</button>
+</div>
 
 <div class="toast" id="toast" role="status"></div>
 <div class="flash" id="flash"></div>
