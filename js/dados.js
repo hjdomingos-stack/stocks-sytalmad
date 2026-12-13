@@ -6,7 +6,9 @@
      (para continuar a funcionar sem rede) e uma fila de movimentos por enviar.
 
    Variáveis globais (cópia local):
-     DB      { artigos, inativos, obras, fornecedores, encomendas, kpi, orfaos, geradoEm }
+     DB      { artigos, inativos, obras, fornecedores, encomendas, codigos, defEnc, kpi, orfaos, geradoEm }
+             fornecedores: nome → { email, cc, nif, morada, localidade, telefone }
+             encomendas: [{ numero, forn, email, data, prazo, ref, obs, linhas }]   defEnc: { destino } (morada de entrega do PDF)
              artigo: c código, d descrição, f fornecedor, loc id da estante, niv nível,
              u unidade, m mínimo, v valor €, s stock lido do servidor, je já encomendado,
              cm consumo/mês, qs/ns saídas (qt/nº), us última saída, rot rotação
@@ -22,7 +24,7 @@
 const D = {
   cfg: Object.assign({ url: "", chave: "", dispositivo: "tablet" }, window.CONFIG
     ? { url: CONFIG.SUPABASE_URL, chave: CONFIG.SUPABASE_ANON_KEY } : {}, LS.get("sy_cfg", {})),
-  sb: null, sessao: null, modo: "demo", papel: "operador",
+  sb: null, sessao: null, modo: "demo", papel: "operador", nome: "",
   online: navigator.onLine, aEnviar: false, erroRede: null, ultimaSinc: null,
   aoMudar: () => {}
 };
@@ -83,9 +85,9 @@ async function entrar(email, pass){
 }
 async function sair(){ if (D.sb) await D.sb.auth.signOut(); LS.set("sy_papel", "operador"); }
 async function lerPapel(){
-  const { data, error } = await D.sb.from("perfis").select("papel").eq("user_id", D.sessao.user.id).maybeSingle();
+  const { data, error } = await D.sb.from("perfis").select("papel,nome").eq("user_id", D.sessao.user.id).maybeSingle();
   if (error) throw error;
-  D.papel = data?.papel || "operador"; LS.set("sy_papel", D.papel);
+  D.papel = data?.papel || "operador"; D.nome = data?.nome || ""; LS.set("sy_papel", D.papel);
 }
 
 /* ---------------------------------------------------------------------
@@ -166,10 +168,10 @@ async function carregarServidor(){
     todas(() => D.sb.from("v_stock").select("codigo,descricao,fornecedor,localizacao_id,nivel,unidade,stock_minimo,valor_unit,stock_atual,estado,ativo," +
       "ja_encomendado,observacoes,qt_inicial,data_stock_inicial,n_saidas,saidas,consumo_mes,ultima_saida,ultima_entrada,rotacao").order("codigo")),
     todas(() => D.sb.from("armazem_elementos").select("*").order("codigo")),
-    D.sb.from("definicoes").select("valor").eq("chave", "armazem").maybeSingle(),
+    D.sb.from("definicoes").select("chave,valor").in("chave", ["armazem", "encomenda"]),
     D.sb.from("movimentos").select("referencia").eq("tipo", "SAIDA").not("referencia", "is", null).order("id", { ascending: false }).limit(400),
-    D.sb.from("fornecedores").select("nome,email,cc"),
-    D.sb.from("encomendas").select("fornecedor,email,linhas,criado_em").order("criado_em", { ascending: false }).limit(300),
+    D.sb.from("fornecedores").select("*"),          // "*": continua a funcionar antes de correr o schema.sql novo
+    D.sb.from("encomendas").select("*").order("criado_em", { ascending: false }).limit(300),
     // se a tabela ainda não existir (schema.sql antigo), a app continua: fica com os códigos que já tinha
     todas(() => D.sb.from("codigos_fornecedor").select("codigo_barras,artigo,unidades").order("codigo_barras"))
       .catch(e => { console.warn("codigos_fornecedor", e); return null; })
@@ -185,17 +187,20 @@ async function carregarServidor(){
       cm: +a.consumo_mes || 0, us: a.ultima_saida, ue: a.ultima_entrada, rot: a.rotacao || "" };
   };
   const codigosAntes = DB.codigos || [];
+  const def = k => (defs.data || []).find(d => d.chave === k)?.valor;
   DB = {
     artigos: stock.filter(a => a.ativo !== false).map(conv),
     inativos: stock.filter(a => a.ativo === false).map(conv),
     obras: [...new Set((obras.data || []).map(o => o.referencia))].slice(0, 40),
-    fornecedores: Object.fromEntries(forns.data.map(f => [f.nome, { email: f.email || "", cc: f.cc || "" }])),
-    encomendas: encs.data.map(e => ({ forn: e.fornecedor, email: e.email, data: e.criado_em, linhas: e.linhas })),
+    fornecedores: Object.fromEntries(forns.data.map(f => [f.nome, { email: f.email || "", cc: f.cc || "", nif: f.nif || "",
+      morada: f.morada || "", localidade: f.localidade || "", telefone: f.telefone || "" }])),
+    encomendas: encs.data.map(encDoServidor),
+    defEnc: def("encomenda") || {},
     codigos: cods ? cods.map(x => ({ cb: x.codigo_barras, c: x.artigo, un: +x.unidades || 1 })) : codigosAntes,
     geradoEm: t0, origem: "supabase"
   };
   COD_PEND.forEach(aplicarCodigo);        // o que ainda não foi enviado continua a valer neste tablet
-  if (!LAYOUT._sujo) LAYOUT = { armazem: defs.data?.valor || { largura: 40, profundidade: 25 }, elementos };
+  if (!LAYOUT._sujo) LAYOUT = { armazem: def("armazem") || { largura: 40, profundidade: 25 }, elementos };
   guardarLocal(); indexar();
 }
 
@@ -369,29 +374,51 @@ async function lerIndicadores(){
 /* ---------------------------------------------------------------------
    Encomendas por email (operadores e gestores)
    --------------------------------------------------------------------- */
-async function guardarFornecedor(nome, email, cc){
+const CAMPOS_FORN = ["email", "cc", "nif", "morada", "localidade", "telefone"];
+/* dados: { email, cc, nif, morada, localidade, telefone } (só grava se algo mudou) */
+async function guardarFornecedor(nome, dados){
   DB.fornecedores = DB.fornecedores || {};
-  const atual = DB.fornecedores[nome] || {};
-  if (atual.email === email && (atual.cc || "") === cc) return;
+  const atual = DB.fornecedores[nome] || {}, novo = Object.fromEntries(CAMPOS_FORN.map(k => [k, (dados[k] || "").trim()]));
+  if (CAMPOS_FORN.every(k => (atual[k] || "") === novo[k])) return;
   if (D.modo === "supabase"){
-    const { error } = await D.sb.from("fornecedores").upsert({ nome, email: email || null, cc: cc || null, atualizado_em: new Date().toISOString() });
-    if (error) throw error;
+    const linha = { nome, atualizado_em: new Date().toISOString() }; CAMPOS_FORN.forEach(k => { linha[k] = novo[k] || null; });
+    const { error } = await D.sb.from("fornecedores").upsert(linha);
+    if (error) throw new Error(/column/.test(error.message) ? "Falta correr o schema.sql novo no Supabase (dados do fornecedor)." : error.message);
   }
-  DB.fornecedores[nome] = { email, cc }; guardarLocal();
+  DB.fornecedores[nome] = novo; guardarLocal();
 }
-/* linhas: [{ a, qt }] */
-async function registarEncomenda(forn, email, linhas){
-  precisaLigacao();
-  const reg = { forn, email, data: new Date().toISOString(), linhas: linhas.map(l => ({ codigo: l.a.c, descricao: l.a.d, quantidade: l.qt })) };
+/* Morada de entrega que aparece no PDF (definicoes.encomenda; só gestores alteram) */
+async function guardarDefEnc(valor){
   if (D.modo === "supabase"){
-    const { error } = await D.sb.from("encomendas").insert({ client_id: uid(), fornecedor: forn, email: email || null, linhas: reg.linhas });
+    const { error } = await D.sb.from("definicoes").upsert({ chave: "encomenda", valor });
     if (error) throw error;
   }
-  DB.encomendas = [reg, ...(DB.encomendas || [])].slice(0, 300);
-  await marcarEncomendado(linhas.map(l => l.a), true);
+  DB.defEnc = valor; guardarLocal();
+}
+const encDoServidor = e => ({ numero: e.numero || "", forn: e.fornecedor, email: e.email, data: e.criado_em, prazo: e.prazo || "",
+  ref: e.referencia || "", obs: e.observacoes || "", linhas: e.linhas });
+/* Cria o pedido e devolve-o com o número (gerado no Supabase; na demonstração, aqui).
+   linhas: [{ a, qt }]   extra: { prazo, ref, obs }
+   Não marca os artigos como encomendados: isso faz-se depois de enviar (marcarEncomendado). */
+async function criarPedido(forn, email, linhas, extra = {}){
+  precisaLigacao();
+  const ls = linhas.map(l => ({ codigo: l.a.c, descricao: l.a.d, unidade: l.a.u || "", quantidade: l.qt }));
+  let reg;
+  if (D.modo === "supabase"){
+    const { data, error } = await D.sb.from("encomendas").insert({ client_id: uid(), fornecedor: forn, email: email || null, linhas: ls,
+      prazo: extra.prazo || null, referencia: extra.ref || null, observacoes: extra.obs || null }).select("*").single();
+    if (error) throw new Error(/column/.test(error.message) ? "Falta correr o schema.sql novo no Supabase (número do pedido)." : error.message);
+    reg = encDoServidor(data);
+  } else {
+    const d = new Date(), pref = `A${d.getFullYear()}${pad2(d.getMonth() + 1)}`;
+    const n = Math.max(0, ...(DB.encomendas || []).filter(e => (e.numero || "").startsWith(pref)).map(e => +e.numero.slice(7) || 0)) + 1;
+    reg = { numero: pref + String(n).padStart(3, "0"), forn, email, data: d.toISOString(), prazo: extra.prazo || "", ref: extra.ref || "", obs: extra.obs || "", linhas: ls };
+  }
+  DB.encomendas = [reg, ...(DB.encomendas || [])].slice(0, 300); guardarLocal();
+  return reg;
 }
 function ultimaEncomenda(codigo){
-  for (const e of DB.encomendas || []){ const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade }; }
+  for (const e of DB.encomendas || []){ const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade, numero: e.numero }; }
   return null;
 }
 

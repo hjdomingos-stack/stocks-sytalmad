@@ -1,8 +1,9 @@
 "use strict";
 /* =====================================================================
    ENCOMENDAS (todos os perfis) e GESTÃO (só gestores)
-   - Encomendas: artigos com stock abaixo do mínimo, por fornecedor; marcar
-     "encomendado"; encomendar por email (Outlook) com quantidades.
+   - Encomendas: artigos com stock abaixo do mínimo, por fornecedor; procurar
+     qualquer artigo; marcar "encomendado"; pedido de encomenda numerado em
+     PDF (js/pedido-pdf.js) enviado por email (Outlook).
    - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
    - Gestão → Análises: indicadores como a folha PAINEL do Excel.
    Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
@@ -32,14 +33,16 @@ function contarEncomendar(){
 }
 function renderEncomendas(){
   const l = listaEncomendar(), por = l.filter(x => !x.a.je), ja = l.filter(x => x.a.je), ges = D.gestor;
+  const q = $("#g-enc-busca").value.trim(), naLista = new Set(l.map(x => x.a));     // pesquisa (código ou descrição)
+  const passa = q ? new Set(filtrar(q, l.map(x => x.a))) : null;
   $$("[data-genc]").forEach(b => b.classList.toggle("on", b.dataset.genc === G.enc));
   $("#g-enc-resumo").innerHTML = `<div><b>${por.length}</b> por encomendar</div><div><b>${ja.length}</b> já encomendados, à espera</div>` +
     (ges ? `<div><b>${euro(por.reduce((t, x) => t + x.valor, 0))}</b> valor estimado do que falta encomendar</div>` : "");
-  const ver = G.enc === "por" ? por : G.enc === "ja" ? ja : l;
+  const ver = (G.enc === "por" ? por : G.enc === "ja" ? ja : l).filter(x => !passa || passa.has(x.a));
   const grupos = new Map();
   for (const x of ver){ const f = x.a.f || "(sem fornecedor)"; if (!grupos.has(f)) grupos.set(f, []); grupos.get(f).push(x); }
   const ord = [...grupos].sort((A, B) => B[1].length - A[1].length || A[0].localeCompare(B[0], "pt"));
-  $("#g-enc-lista").innerHTML = !ver.length ? `<div class="vazio-tab">${G.enc === "ja" ? "Nada marcado como encomendado." : "Nenhum artigo abaixo do stock mínimo."}</div>` :
+  $("#g-enc-lista").innerHTML = (!ver.length ? `<div class="vazio-tab">${q ? "Nenhum artigo desta lista corresponde à pesquisa." : G.enc === "ja" ? "Nada marcado como encomendado." : "Nenhum artigo abaixo do stock mínimo."}</div>` :
     ord.map(([f, xs]) => { const nPor = xs.filter(x => !x.a.je).length; return `<div class="forn">
       <div class="forn-cab"><h2>${esc(f)}</h2><span class="muted">${xs.length} ${xs.length === 1 ? "artigo" : "artigos"}${ges ? " · " + euro(xs.reduce((t, x) => t + (x.a.je ? 0 : x.valor), 0)) : ""}</span>
         <span class="esp"></span>
@@ -55,14 +58,25 @@ function renderEncomendas(){
         <td class="muted">${esc([x.a.u, x.a.obs].filter(Boolean).join(" · "))}</td>
         <td><button class="btn enc" data-encart="${esc(x.a.c)}"><svg class="ic"><use href="#i-email"/></svg>Encomendar</button></td>
         <td><button class="interruptor ${x.a.je ? "on" : ""}" data-je="${esc(x.a.c)}" aria-pressed="${x.a.je}"><i></i>${x.a.je ? "Encomendado" : "Por encomendar"}</button></td></tr>`; }).join("")}
-      </table></div></div>`; }).join("");
+      </table></div></div>`; }).join("")) + (q ? outrosArtigosEnc(q, naLista) : "");
   const semMin = DB.artigos.filter(a => !(a.m > 0)).length;
   $("#g-enc-nota").innerHTML = `Um artigo entra nesta lista quando o stock fica abaixo do mínimo e sai sozinho quando a entrada o repõe; nessa altura o "encomendado" também se desliga.
     ${semMin ? `${semMin} artigos não têm stock mínimo e nunca aparecem aqui${D.gestor ? ' (defina-o em Gestão → Artigos → "Sem mínimo")' : ""}.` : ""}`;
   contarEncomendar();
 }
+/* Pesquisa no separador Encomendas: artigos que não estão abaixo do mínimo também se podem encomendar */
+function outrosArtigosEnc(q, naLista){
+  const r = filtrar(q).filter(a => !naLista.has(a)).slice(0, 30);
+  if (!r.length) return "";
+  return `<div class="forn"><div class="forn-cab"><h2>Outros artigos</h2><span class="muted">não estão abaixo do mínimo, mas pode encomendá-los</span></div>
+    <div class="scroll"><table><tr><th>Código</th><th>Descrição</th><th>Fornecedor</th><th class="n">Stock</th><th class="n">Mínimo</th><th></th></tr>
+    ${r.map(a => `<tr><td class="cod">${esc(a.c)}</td><td>${esc(a.d)}</td><td>${esc(a.f || "")}</td><td class="n">${fmt(stockEstimado(a))}</td>
+      <td class="n">${a.m ? fmt(a.m) : ""}</td><td><button class="btn enc" data-encart="${esc(a.c)}"><svg class="ic"><use href="#i-email"/></svg>Encomendar</button></td></tr>`).join("")}
+    </table></div></div>`;
+}
+
 /* ---------------------------------------------------------------------
-   Encomendar por email: um email por fornecedor com todos os artigos e quantidades
+   Encomendar por email: um pedido por fornecedor com todos os artigos e quantidades
    --------------------------------------------------------------------- */
 let ENC = null;
 const SEM_FORN = "(sem fornecedor)";
@@ -75,10 +89,16 @@ function abrirEncomenda(forn, foco){
   const linhas = abaixo.map(x => ({ a: x.a, qt: qtTxt(sugestao(x.a)), sel: foco ? x.a === foco : !x.a.je }));
   if (foco && !linhas.some(l => l.a === foco)) linhas.unshift({ a: foco, qt: qtTxt(sugestao(foco) || 1), sel: true });
   if (foco){ const i = linhas.findIndex(l => l.a === foco); linhas.unshift(...linhas.splice(i, 1)); }
-  ENC = { forn, linhas, editado: false };
+  ENC = { forn, linhas, editado: false, pedido: null };
   const fd = (DB.fornecedores || {})[forn] || {};
   $("#me-tit").textContent = "Encomenda a " + forn;
   $("#me-email").value = fd.email || ""; $("#me-cc").value = fd.cc || LS.get("sy_enc_cc", "");
+  // dados do PDF: fornecedor (guardados), prazo, referência, observações e morada de entrega (só o gestor muda)
+  $("#me-nif").value = fd.nif || ""; $("#me-tel").value = fd.telefone || ""; $("#me-morada").value = fd.morada || ""; $("#me-local").value = fd.localidade || "";
+  $("#me-prazo").value = ""; $("#me-ref").value = "Stock"; $("#me-obs").value = "";
+  $("#me-destino").value = DB.defEnc?.destino || ""; $("#me-destino").readOnly = !D.gestor;
+  $("#me-destino-l").textContent = "Morada de entrega (DESTINO no PDF)" + (D.gestor ? " · fica guardada para todos" : " · só o gestor altera");
+  $("#me-dados").open = !fd.morada || !DB.defEnc?.destino;
   $("#me-assin").value = LS.get("sy_enc_assin", "Com os melhores cumprimentos,\nSYTALMAD");
   $("#me-busca").value = ""; $("#me-res").innerHTML = ""; $("#me-erro").textContent = "";
   renderEncTab(); atualizarEmail(true);
@@ -104,11 +124,17 @@ const linhasEnc = () => ENC.linhas.filter(l => l.sel).map(l => ({ a: l.a, qt: nu
 function atualizarEmail(forcar){
   if (ENC.editado && !forcar) return;
   const ls = linhasEnc().filter(l => l.qt > 0);
-  $("#me-assunto").value = `Encomenda SYTALMAD · ${ENC.forn} · ${dataPT(hoje())}`;
-  $("#me-corpo").value = ["Bom dia,", "", "Solicitamos o fornecimento dos seguintes artigos:", "",
-    ...ls.map(l => `- Ref. ${refFornecedor(l.a) || l.a.c} · ${descSemRef(l.a)} · Qtd: ${qtTxt(l.qt)}${l.a.u ? " (" + l.a.u + ")" : ""}`),
-    "", "Agradecemos a confirmação da encomenda e do prazo de entrega.", "", $("#me-assin").value].join("\n");
+  const n = ENC.pedido?.numero || SEM_NUMERO;
+  $("#me-assunto").value = `Pedido de encomenda Nº ${n} · SYTALMAD`;
+  $("#me-corpo").value = ["Bom dia,", "", `Enviamos em anexo o nosso pedido de encomenda Nº ${n} (${ls.length} ${ls.length === 1 ? "artigo" : "artigos"}).`,
+    "Agradecemos a confirmação da encomenda e do prazo de entrega.", "", $("#me-assin").value].join("\n");
   ENC.editado = false;
+}
+const SEM_NUMERO = "(dado ao enviar)";
+/* Põe o número do pedido no assunto e no texto (mesmo que tenham sido editados à mão) */
+function poeNumero(numero){
+  if (!ENC.editado) return atualizarEmail(true);
+  for (const id of ["#me-assunto", "#me-corpo"]) $(id).value = $(id).value.split(SEM_NUMERO).join(numero);
 }
 function validarEnc(){
   const ls = linhasEnc();
@@ -119,24 +145,106 @@ function validarEnc(){
   if (!ok(email) || !ok(cc)) throw new Error("Email inválido.");
   return { ls, email, cc };
 }
+/* como: "outlook" (email com o PDF), "pdf" (só descarregar o PDF) ou "copiar" (texto do email)
+   O pedido (com número) é criado na primeira vez; se nada mudar, voltar a carregar usa o mesmo número. */
 async function enviarEncomenda(como){
   $("#me-erro").textContent = "";
+  const botoes = ["#me-outlook", "#me-pdf"].map(s => $(s));
   try {
     const { ls, email, cc } = validarEnc();
     LS.set("sy_enc_assin", $("#me-assin").value); LS.set("sy_enc_cc", cc);
-    guardarFornecedor(ENC.forn, email, cc).catch(e => console.warn(e));
-    const assunto = $("#me-assunto").value, corpo = $("#me-corpo").value.replace(/\n/g, "\r\n"), E = encodeURIComponent;
-    if (como === "copiar"){ await copiarTexto(`Para: ${email}${cc ? "\r\nCc: " + cc : ""}\r\nAssunto: ${assunto}\r\n\r\n${corpo}`); }
-    else if (como === "web") window.open(`https://outlook.office.com/mail/deeplink/compose?to=${E(email)}${cc ? "&cc=" + E(cc) : ""}&subject=${E(assunto)}&body=${E(corpo)}`, "_blank");
-    else { const a = document.createElement("a"); a.href = `mailto:${email.split(/[;,]\s*/).map(E).join(",")}?${cc ? "cc=" + E(cc) + "&" : ""}subject=${E(assunto)}&body=${E(corpo)}`; a.click(); }
+    await guardarFornecedor(ENC.forn, { email, cc, nif: $("#me-nif").value, morada: $("#me-morada").value, localidade: $("#me-local").value, telefone: $("#me-tel").value })
+      .catch(e => { console.warn(e); toast(e.message, true); });
+    const destino = $("#me-destino").value.trim();
+    if (D.gestor && destino !== (DB.defEnc?.destino || "")) await guardarDefEnc({ ...(DB.defEnc || {}), destino }).catch(e => { console.warn(e); toast(e.message, true); });
+    if (como === "copiar"){
+      return await copiarTexto(`Para: ${email}${cc ? "\r\nCc: " + cc : ""}\r\nAssunto: ${$("#me-assunto").value}\r\n\r\n${$("#me-corpo").value.replace(/\n/g, "\r\n")}`);
+    }
+    if (como === "outlook" && !email) throw new Error("Indique o email do fornecedor.");
+    botoes.forEach(b => { b.disabled = true; });
+    const ped = await obterPedido(ls, email);
+    poeNumero(ped.numero);
+    const pdf = await gerarPdf(ped), nome = `Pedido_${ped.numero}.pdf`;
+    let enviado;
+    if (como === "pdf"){ baixarBlob(nome, pdf); enviado = true; }
+    else enviado = await abrirEmail({ numero: ped.numero, email, cc, assunto: $("#me-assunto").value, corpo: $("#me-corpo").value, pdf, nome });
+    if (!enviado){ toast(`O pedido Nº ${ped.numero} ficou criado mas não foi enviado. Pode voltar a carregar em Enviar.`); return; }
     const forn = ENC.forn;
-    if (await pergunta(`Depois de enviar o email, marque os ${ls.length} ${ls.length === 1 ? "artigo" : "artigos"} como encomendados (fica registado o pedido de hoje com as quantidades).`,
+    if (await pergunta(`Pedido Nº ${ped.numero}. Depois de o enviar ao fornecedor, marque os ${ls.length} ${ls.length === 1 ? "artigo" : "artigos"} como encomendados.`,
         { sim: "Enviei · marcar como encomendado", nao: "Ainda não enviei" })){
-      await registarEncomenda(forn, email, ls);
-      $("#m-enc").classList.remove("on"); som("ok"); toast(`✓ Encomenda a ${forn} registada`);
+      await marcarEncomendado(ls.map(l => l.a), true);
+      $("#m-enc").classList.remove("on"); som("ok"); toast(`✓ Pedido Nº ${ped.numero} a ${forn} registado`);
       if (vista === "encomendas") renderEncomendas();
     }
   } catch (err){ som("erro"); $("#me-erro").textContent = err.message || String(err); }
+  finally { botoes.forEach(b => { b.disabled = false; }); }
+}
+/* Cria o pedido (número) ou reaproveita o já criado nesta janela, se as linhas e os dados não mudaram */
+async function obterPedido(ls, email){
+  const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim() };
+  const ass = JSON.stringify([ls.map(l => [l.a.c, l.qt]), extra, email]);
+  if (ENC.pedido && ENC.pedidoAss === ass) return ENC.pedido;
+  ENC.pedido = await criarPedido(ENC.forn, email, ls, extra); ENC.pedidoAss = ass;
+  return ENC.pedido;
+}
+function gerarPdf(ped){
+  return pdfPedido({ numero: ped.numero, data: ped.data, prazo: ped.prazo, ref: ped.ref, obs: ped.obs, destino: $("#me-destino").value, linhas: ped.linhas,
+    forn: { nome: ENC.forn === SEM_FORN ? "" : ENC.forn, morada: $("#me-morada").value.trim(), localidade: $("#me-local").value.trim(),
+      telefone: $("#me-tel").value.trim(), email: $("#me-email").value.trim(), nif: $("#me-nif").value.trim() } });
+}
+/* ---------------------------------------------------------------------
+   Abrir o email com o PDF anexado. Uma página web não pode escolher a app
+   nem anexar ficheiros a um "mailto:", por isso:
+   - tablet/telemóvel (Android, iPad): "Partilhar" do sistema com o PDF e o
+     texto → escolhe-se o Outlook (o sistema mostra a lista de apps; se
+     for sempre o Outlook, fica nos primeiros lugares). O email do fornecedor
+     fica copiado, para colar em "Para".
+   - computador (Windows): descarrega um ficheiro .eml (email por enviar,
+     com destinatário, assunto, texto e o PDF anexado). Ao abri-lo, abre no
+     programa de email do computador (o Outlook, se for o predefinido;
+     senão o Windows pergunta com que app abrir), pronto a enviar.
+   - sem nenhuma destas hipóteses: descarrega o PDF e abre um email simples.
+   Devolve false se a pessoa cancelou.
+   --------------------------------------------------------------------- */
+const ehMovel = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function abrirEmail(m){
+  const ficheiro = new File([m.pdf], m.nome, { type: "application/pdf" });
+  if (ehMovel() && navigator.canShare?.({ files: [ficheiro] })){
+    try { await navigator.clipboard.writeText(m.email); } catch {}
+    toast(`Escolha o Outlook. O email do fornecedor (${m.email}) está copiado: cole-o em "Para".`);
+    const partilhar = () => navigator.share({ files: [ficheiro], title: m.assunto, text: m.corpo });
+    try { await partilhar(); }
+    catch (e){
+      if (e.name === "AbortError") return false;
+      if (e.name !== "NotAllowedError") throw e;
+      // o sistema só deixa partilhar logo a seguir a um toque: pede-se outro toque
+      if (!await pergunta(`Pedido Nº ${m.numero} pronto. Toque em "Abrir email" e escolha o Outlook.`, { sim: "Abrir email" })) return false;
+      try { await partilhar(); } catch (e2){ if (e2.name === "AbortError") return false; throw e2; }
+    }
+    return true;
+  }
+  if (!ehMovel()){
+    baixarBlob(`Pedido_${m.numero}.eml`, new Blob([await emailEml(m)], { type: "message/rfc822" }));
+    toast(`Abra o ficheiro Pedido_${m.numero}.eml que foi descarregado: abre no Outlook pronto a enviar, com o PDF anexado.`);
+    return true;
+  }
+  const E = encodeURIComponent;
+  baixarBlob(m.nome, m.pdf);
+  location.href = `mailto:${m.email.split(/[;,]\s*/).map(E).join(",")}?${m.cc ? "cc=" + E(m.cc) + "&" : ""}subject=${E(m.assunto)}&body=${E(m.corpo)}`;
+  toast("O PDF foi descarregado: anexe-o ao email.");
+  return true;
+}
+/* Email por enviar (.eml, MIME). "X-Unsent: 1" faz o Outlook abri-lo como mensagem nova, editável. */
+async function emailEml(m){
+  const b64 = bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
+  const utf8 = t => b64(new TextEncoder().encode(t));
+  const em76 = t => t.replace(/.{1,76}/g, "$&\r\n");
+  const pdf64 = b64(new Uint8Array(await m.pdf.arrayBuffer()));
+  const fr = "sytalmad-" + Date.now().toString(36);
+  return [`To: ${m.email}`, ...(m.cc ? [`Cc: ${m.cc}`] : []), `Subject: =?UTF-8?B?${utf8(m.assunto)}?=`, "X-Unsent: 1", "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${fr}"`, "", `--${fr}`, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "",
+    em76(utf8(m.corpo.replace(/\r?\n/g, "\r\n"))), `--${fr}`, `Content-Type: application/pdf; name="${m.nome}"`,
+    `Content-Disposition: attachment; filename="${m.nome}"`, "Content-Transfer-Encoding: base64", "", em76(pdf64), `--${fr}--`, ""].join("\r\n");
 }
 function procurarParaEnc(){
   const q = $("#me-busca").value.trim();

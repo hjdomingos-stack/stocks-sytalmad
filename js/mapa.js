@@ -57,13 +57,16 @@ const Mapa = {
   elementosSVG(els, { destaque, sel, contagem, mini } = {}){
     let s = "";
     const ordem = ["zona", "parede", "porta", "palete", "estante", "texto"];
-    for (const e of els.slice().sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo))){
+    // a estante do artigo picado (destaque) desenha-se por último, para o anel a piscar ficar por cima de tudo
+    for (const e of els.slice().sort((a, b) => (a.id === destaque) - (b.id === destaque) || ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo))){
       const t = TIPOS_EL[e.tipo] || TIPOS_EL.estante, w = +e.largura, h = +e.profundidade;
       const vert = h > w * 1.4, lado = Math.min(w, h), fs = Math.min(Math.max(lado * (vert ? .5 : .45), .25), e.tipo === "zona" ? 1 : .7);
       const cls = (e.id === destaque ? " achado" : "") + (e.id === sel ? " sel" : "");
       s += `<g class="el t-${e.tipo}${cls}" data-id="${e.id}" transform="translate(${e.x} ${e.y})">`;
       if (e.tipo !== "texto")
         s += `<rect width="${w}" height="${h}" fill="${e.cor || t.fill}" stroke="${t.stroke}" stroke-width="${mini ? .15 : .06}" ${t.dash ? 'stroke-dasharray=".3 .2"' : ""} rx=".05"/>`;
+      if (e.id === destaque)      // anel vermelho que cresce e desaparece, em repetição (ver .anel em app.css)
+        s += `<rect class="anel" x="-.2" y="-.2" width="${w + .4}" height="${h + .4}" rx=".15"/><rect class="anel a2" x="-.2" y="-.2" width="${w + .4}" height="${h + .4}" rx=".15"/>`;
       if (!mini && e.tipo !== "parede"){
         const txt = e.tipo === "texto" || e.tipo === "zona" ? (e.rotulo || e.codigo) : e.codigo;
         const tr = vert ? `transform="rotate(-90 ${w / 2} ${h / 2})"` : "";

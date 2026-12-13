@@ -99,6 +99,7 @@ function escolher(a, cf){
   fecharModais();
   if (vista === "mapa") return Mapa.lido(a);
   if (vista === "gestao"){ som("bip"); return abrirArtigo(a); }
+  if (vista === "encomendas"){ som("bip"); $("#g-enc-busca").value = a.c; return renderEncomendas(); }   // pistola na pesquisa das encomendas
   if (vista !== "picar") irPara("picar");
   selecionar(a, cf);
 }
@@ -229,6 +230,12 @@ function renderEstado(){
   el.className = "estado " + cls; el.innerHTML = `<span class="p"></span>${txt}`;
   el.title = D.erroRede ? "Erro: " + D.erroRede : D.ultimaSinc ? "Última sincronização: " + new Date(D.ultimaSinc).toLocaleTimeString("pt-PT") : "";
   $("#badge").hidden = !fila; $("#badge").textContent = fila;
+  // quem está ligado e o perfil (ao lado do estado); o nome vem de perfis.nome, senão o email
+  const u = $("#utilizador"), papel = D.gestor ? "Gestor" : "Operador";
+  const quem = D.modo === "supabase" ? (D.nome || D.sessao?.user?.email || "") : "Demonstração";
+  u.className = "utilizador " + (D.gestor ? "gestor" : "operador");
+  u.innerHTML = `<svg class="ic"><use href="#i-user"/></svg><b>${esc(quem)}</b><i>${papel}</i>`;
+  u.title = `${D.sessao?.user?.email || quem} · ${papel} (toque para ir às Definições, onde pode terminar a sessão)`;
 }
 D.aoMudar = () => { renderEstado(); aplicarPapel(); contarEncomendar(); if (vista === "picar") render(); };
 
@@ -526,7 +533,7 @@ document.addEventListener("click", async e => {
       case "mm-guardar": guardarCorrecao(false); break;
       case "mm-anular": guardarCorrecao(true); break;
       case "me-outlook": enviarEncomenda("outlook"); break;
-      case "me-web": enviarEncomenda("web"); break;
+      case "me-pdf": enviarEncomenda("pdf"); break;
       case "me-copiar": enviarEncomenda("copiar"); break;
       case "ma-guardar": guardarFormArtigo(); break;
       case "g-enc-csv": exportarEncomendas(); break;
@@ -582,6 +589,7 @@ $("#mm-modo").addEventListener("change", () => preencherSubtipos());
 $("#mm-c").addEventListener("input", mostrarDescMov);
 $("#f-mov").addEventListener("submit", e => { e.preventDefault(); guardarCorrecao(false); });
 $("#g-busca").addEventListener("input", () => renderGArtigos());
+$("#g-enc-busca").addEventListener("input", () => renderEncomendas());
 $("#m-enc").addEventListener("input", e => {
   const t = e.target, d = t.dataset;
   if (d.meqt !== undefined){ ENC.linhas[+d.meqt].qt = t.value; if (num(t.value) > 0 && !ENC.linhas[+d.meqt].sel){ ENC.linhas[+d.meqt].sel = true; t.closest("tr").classList.remove("fora"); t.closest("tr").querySelector("[data-mesel]").checked = true; } atualizarEmail(); }
