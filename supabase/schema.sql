@@ -196,6 +196,35 @@ create table if not exists public.encomendas (
 );
 create index if not exists encomendas_criado_idx on public.encomendas (criado_em desc);
 
+-- Dados para o PDF do pedido (acrescentados depois: "add column if not exists")
+alter table public.fornecedores add column if not exists nif        text;
+alter table public.fornecedores add column if not exists morada     text;   -- rua e número
+alter table public.fornecedores add column if not exists localidade text;   -- código postal e localidade
+alter table public.fornecedores add column if not exists telefone   text;
+alter table public.encomendas   add column if not exists numero      text;  -- Nº do pedido (gerado abaixo)
+alter table public.encomendas   add column if not exists prazo       date;
+alter table public.encomendas   add column if not exists referencia  text;
+alter table public.encomendas   add column if not exists observacoes text;
+create unique index if not exists encomendas_numero_idx on public.encomendas (numero);
+
+-- Nº do pedido: A + ano + mês + sequência do mês com 3 algarismos (A202612001, A202612002…).
+-- O "A" (de armazém) distingue-os dos pedidos feitos no programa de gestão.
+-- É gerado aqui, com um cadeado, para dois tablets nunca darem o mesmo número.
+create or replace function public.encomendas_numero() returns trigger
+language plpgsql as $$
+declare pref text := 'A' || to_char(now() at time zone 'Europe/Lisbon', 'YYYYMM'); n int;
+begin
+  perform pg_advisory_xact_lock(hashtext('encomendas_numero'));
+  select coalesce(max(substr(numero, 8)::int), 0) + 1 into n
+    from public.encomendas where numero like pref || '%' and substr(numero, 8) ~ '^[0-9]+$';
+  new.numero := pref || lpad(n::text, 3, '0');
+  new.criado_por := auth.uid(); new.criado_em := now();
+  return new;
+end $$;
+drop trigger if exists encomendas_numero on public.encomendas;
+create trigger encomendas_numero before insert on public.encomendas
+  for each row execute function public.encomendas_numero();
+
 -- ---------------------------------------------------------------------
 --  Códigos de barras dos fornecedores: as caixas chegam com o código do
 --  fornecedor (ex.: EAN). Na primeira leitura o operador diz a que artigo

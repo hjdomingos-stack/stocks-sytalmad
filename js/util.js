@@ -6,7 +6,7 @@
    - chave()     forma "normalizada" de um código: é o que vai no código de barras
    - num/fmt/... números à portuguesa (vírgula decimal)
    - Som/toast   avisos sonoros e mensagens no fundo do ecrã
-   - baixarCSV   CSV com ";" e BOM (abre bem no Excel português)
+   - baixarCSV   CSV com ";" e BOM (abre bem no Excel português); baixarBlob descarrega um ficheiro
    - code128()   gerador de códigos de barras Code 128 (B) em SVG
    ===================================================================== */
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -58,10 +58,13 @@ function toast(txt, erro){
 /* CSV (separador ; e BOM, para o Excel em português abrir bem) */
 function baixarCSV(nome, linhas){
   const q = v => { v = String(v ?? ""); return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const blob = new Blob(["﻿" + linhas.map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  baixarBlob(nome, new Blob(["﻿" + linhas.map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+}
+/* Descarregar um ficheiro (Blob) com o nome dado */
+function baixarBlob(nome, blob){
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome;
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 async function copiarTexto(txt){
   try { await navigator.clipboard.writeText(txt); }

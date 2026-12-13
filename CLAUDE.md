@@ -21,7 +21,8 @@ App web (estática, sem build) para o tablet do armazém de uma fábrica: picar 
 | `js/dados.js` | **toda** a leitura/escrita: Supabase, cópia local, fila offline (`MOVS`), `sincronizar()`, `carregarServidor()`, gravar artigos, encomendas, correção de movimentos |
 | `js/app.js` | pistola (keydown global), ecrã Picar, etiquetas, exportar, definições, teste da pistola, navegação `irPara()`, cliques (delegação num único listener), arranque |
 | `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
-| `js/gestao.js` | Encomendas (todos) + email Outlook; Gestão (artigos, análises; só gestor) |
+| `js/gestao.js` | Encomendas (todos): pesquisa, pedido numerado, envio (partilha no Android/iPad, `.eml` no Windows); Gestão (artigos, análises; só gestor) |
+| `js/pedido-pdf.js` | PDF do pedido de encomenda (jsPDF em `vendor/`, carregado a pedido; logótipo em `img/`) |
 | `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
 | `js/layout-armazem.js` | layout real do armazém (fonte única: demonstração + `supabase/layout_armazem.sql`) |
 | `js/demo.js` | modo demonstração (sem Supabase) |
@@ -38,6 +39,8 @@ Conceitos-chave:
 - Perfis: tabela `perfis` (`operador`/`gestor`), função `e_gestor()`. Os valores € estão em `artigos_custos` (só gestores). `body.gestor` + classe `.so-gestor` escondem coisas no ecrã.
 - Pistola: teclado HID com sufixo Enter; uma leitura dentro de um campo é uma rajada (< `OPC.rajada` ms entre teclas). Campos com `data-leitura` recebem o código lido.
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
+- Pedidos de encomenda: número gerado por trigger em `encomendas` (A + AAAAMM + 3 algarismos); dados do fornecedor em `fornecedores` (nif, morada, localidade, telefone); morada de entrega em `definicoes` chave `encomenda` (`DB.defEnc`).
+- Topo: estado da ligação + utilizador ligado (`perfis.nome` ou email) e perfil.
 - Códigos do fornecedor: tabela `codigos_fornecedor` (código de barras → artigo + unidades por leitura); em memória `CODIGOS` (chave → `{ cb, c, un }`), fila offline `COD_PEND`. Um código desconhecido no Picar abre a janela `m-assoc` (`abrirAssociar()` em `app.js`).
 
 ## Ramos e publicação

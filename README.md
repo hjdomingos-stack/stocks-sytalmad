@@ -52,8 +52,14 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - *Folha de comandos* (opcional): uma folha A4 para colar ao lado do tablet com ENTRADA, SAÍDA, ESCOLHER, CONFIRMAR e CANCELAR, para mudar de modo sem largar a pistola.
 
 **Encomendas.** Artigos com stock abaixo do mínimo, por fornecedor, com o que falta e o consumo médio.
-- **Encomendar** (num artigo) ou **Encomendar todos por email** (no fornecedor): escolhem-se as quantidades, acrescentam-se outros artigos (procura ou pistola) e abre-se **um só email** no Outlook com referências e quantidades. O email do fornecedor fica guardado.
-- Ao confirmar o envio, os artigos ficam "Encomendado" com a data e a quantidade; saem da lista sozinhos quando a entrada repõe o stock.
+- **Procurar** (código ou descrição, ou picar com a pistola): filtra a lista e mostra também os **outros artigos** (que não estão abaixo do mínimo), para os poder encomendar.
+- **Encomendar** (num artigo) ou **Encomendar todos por email** (no fornecedor): escolhem-se as quantidades e acrescentam-se outros artigos (procura ou pistola).
+- **Pedido em PDF**: ao enviar, a app dá um **número ao pedido** (A + ano + mês + sequência: A202612001, gerado na base de dados) e gera um PDF como os pedidos da SYTALMAD: logótipo, morada de entrega (DESTINO), dados do fornecedor, Nº PEDIDO / Data / Prazo / NIF / Referência, artigos e observações. Os dados do fornecedor (NIF, morada, telefone) preenchem-se uma vez em *Dados do pedido* e ficam guardados; a morada de entrega só o gestor altera.
+- **Enviar por email (Outlook)**:
+  - *Tablet Android / iPad*: abre a janela "Partilhar" do sistema com o PDF e o texto; escolhe-se o **Outlook** (uma página web não pode escolher a app sozinha). O email do fornecedor fica copiado: cola-se em "Para".
+  - *Computador Windows*: descarrega um `Pedido_….eml`, um email por enviar com destinatário, assunto, texto e o PDF anexado. Ao abri-lo, abre no Outlook pronto a enviar (se o Outlook não for o programa predefinido, o Windows pergunta com que app abrir). No Chrome, "Abrir sempre ficheiros deste tipo" faz isto sozinho.
+  - *Descarregar PDF* e *Copiar texto* para outros casos.
+- Depois de enviar, confirma-se e os artigos ficam "Encomendado" com a data e a quantidade; saem da lista sozinhos quando a entrada repõe o stock. Voltar a enviar sem mudar nada usa o mesmo número.
 
 **Gestão** (gestor).
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
@@ -69,6 +75,8 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Atribuir localizações no mapa | ✓ | ✓ |
 | Desenhar o layout do armazém | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
+| Dados do fornecedor (NIF, morada…) nos pedidos | ✓ | ✓ |
+| Morada de entrega (DESTINO) dos pedidos | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
 | Desligar / mudar esse código | quem o ligou | ✓ |
 | Ver valores em € | | ✓ |
@@ -119,7 +127,7 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 | `movimentos_historico` | auditoria das correções e anulações (só gestores leem) |
 | `armazem_elementos`, `definicoes` | layout do armazém |
 | `perfis` | quem é gestor |
-| `fornecedores`, `encomendas` | email de cada fornecedor e encomendas enviadas |
+| `fornecedores`, `encomendas` | email, NIF e morada de cada fornecedor; pedidos de encomenda (número, prazo, linhas) |
 | `codigos_fornecedor` | códigos de barras dos fornecedores → artigo, unidades por leitura |
 | `v_stock` | stock atual, estado (OK / ENCOMENDAR / NEGATIVO / A ESGOTAR), consumo, rotação |
 | `v_movimentos_orfaos` | movimentos com códigos que não existem nos artigos |
@@ -173,9 +181,9 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Corrigir um erro antigo | gestor: Movimentos → procurar → **Corrigir** (com motivo) |
 | Criar um artigo novo | gestor: Gestão → Artigos → **Novo artigo** (ou picar o código novo lá) |
 | Mudar descrição, mínimo ou valor | gestor: Gestão → Artigos → tocar no artigo |
-| Saber onde está um artigo | Mapa → picar o artigo |
+| Saber onde está um artigo | Mapa → picar o artigo (a estante pisca) |
 | Pôr artigos numa estante | Mapa → tocar na estante → *Atribuir artigos* → picar |
-| Encomendar | Encomendas → **Encomendar** → quantidades → abrir no Outlook |
+| Encomendar | Encomendas → procurar ou **Encomendar** → quantidades → **Enviar por email (Outlook)** (PDF com nº de pedido) |
 | Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
 
 ## Plano B: voltar ao Excel
@@ -204,7 +212,9 @@ js/dados.js                camada de dados (Supabase, offline, gravações)
 js/mapa.js                 mapa 2D do armazém
 js/layout-armazem.js       layout real do armazém (fonte única)
 js/movimentos.js           ecrã Movimentos (procura, anular, corrigir)
-js/gestao.js               Encomendas e Gestão
+js/gestao.js               Encomendas (pesquisa, email) e Gestão
+js/pedido-pdf.js           PDF do pedido de encomenda
+img/logo-sytalmad.png      logótipo (PDF dos pedidos)
 js/app.js                  ecrã Picar, pistola, etiquetas, exportar, definições, arranque
 supabase/schema.sql        base de dados, regras de segurança, vistas
 supabase/layout_armazem.sql  layout do armazém para a base de dados (gerado)
@@ -213,4 +223,5 @@ ferramentas/layout_para_sql.js       gera supabase/layout_armazem.sql
 ferramentas/excel_para_supabase.py   carga inicial a partir do Excel
 ferramentas/teste-local/   Supabase falso para testes
 vendor/supabase.js         supabase-js 2.120.0 (licença MIT)
+vendor/jspdf.umd.min.js    jsPDF 2.5.2 (licença MIT, vendor/jspdf.LICENSE), carregado só ao gerar um PDF
 ```
