@@ -54,7 +54,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 **Encomendas.** Artigos com stock abaixo do mínimo, por fornecedor, com o que falta e o consumo médio.
 - **Procurar** (código ou descrição, ou picar com a pistola): filtra a lista e mostra também os **outros artigos** (que não estão abaixo do mínimo), para os poder encomendar.
 - **Encomendar** (num artigo) ou **Encomendar todos por email** (no fornecedor): escolhem-se as quantidades e acrescentam-se outros artigos (procura ou pistola).
-- **Pedido em PDF**: ao enviar, a app dá um **número ao pedido** (A + ano + mês + sequência: A202612001, gerado na base de dados) e gera um PDF como os pedidos da SYTALMAD: logótipo, morada de entrega (DESTINO), dados do fornecedor, Nº PEDIDO / Data / Prazo / NIF / Referência, artigos e observações. Os dados do fornecedor (NIF, morada, telefone) preenchem-se uma vez em *Dados do pedido* e ficam guardados; a morada de entrega só o gestor altera.
+- **Pedido em PDF**: ao enviar, a app dá um **número ao pedido** (A + ano + mês + sequência: A202612001, gerado na base de dados) e gera um PDF com a informação dos pedidos da SYTALMAD num desenho moderno: logótipo, Nº do pedido, Data, Prazo e Referência no topo; cartões "Fornecedor" (nome, morada, NIF, telefone, email) e "Entregar em" (morada de entrega); tabela dos artigos; observações; rodapé com o Nº e as páginas. Os dados do fornecedor (NIF, morada, telefone) preenchem-se uma vez em *Dados do pedido* e ficam guardados; a morada de entrega só o gestor altera.
 - **Enviar por email (Outlook)**:
   - *Tablet Android / iPad*: abre a janela "Partilhar" do sistema com o PDF e o texto; escolhe-se o **Outlook** (uma página web não pode escolher a app sozinha). O email do fornecedor fica copiado: cola-se em "Para".
   - *Computador Windows*: descarrega um `Pedido_….eml`, um email por enviar com destinatário, assunto, texto e o PDF anexado. Ao abri-lo, abre no Outlook pronto a enviar (se o Outlook não for o programa predefinido, o Windows pergunta com que app abrir). No Chrome, "Abrir sempre ficheiros deste tipo" faz isto sozinho.
@@ -80,7 +80,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Desenhar o layout do armazém | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
 | Dados do fornecedor (NIF, morada…) nos pedidos | ✓ (na encomenda) | ✓ (e em Gestão → Fornecedores) |
-| Morada de entrega (DESTINO) dos pedidos | | ✓ |
+| Morada de entrega ("Entregar em") dos pedidos | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
 | Desligar / mudar esse código | quem o ligou | ✓ |
 | Ver valores em € | | ✓ |
