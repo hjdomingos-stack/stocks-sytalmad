@@ -36,7 +36,7 @@ function indexar(){
   for (const e of LAYOUT.elementos) POR_ID.set(e.id, e);
 }
 const artigoPorCodigo = c => DB.artigos.find(a => a.c === c) || (DB.inativos || []).find(a => a.c === c);
-const VERSAO_DEMO = 2;
+const VERSAO_DEMO = 3;   // subir quando os dados/layout da demonstração mudam (os tablets recarregam-nos)
 Object.defineProperty(D, "gestor", { get: () => D.papel === "gestor" });
 const elemento = id => POR_ID.get(id);
 
