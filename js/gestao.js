@@ -99,7 +99,7 @@ function abrirEncomenda(forn, foco){
   $("#me-nif").value = fd.nif || ""; $("#me-tel").value = fd.telefone || ""; $("#me-morada").value = fd.morada || ""; $("#me-local").value = fd.localidade || "";
   $("#me-prazo").value = ""; $("#me-ref").value = "Stock"; $("#me-obs").value = "";
   $("#me-destino").value = DB.defEnc?.destino || ""; $("#me-destino").readOnly = !D.gestor;
-  $("#me-destino-l").textContent = "Morada de entrega ("Entregar em" no PDF)" + (D.gestor ? " · fica guardada para todos" : " · só o gestor altera");
+  $("#me-destino-l").textContent = "Morada de entrega («Entregar em» no PDF)" + (D.gestor ? " · fica guardada para todos" : " · só o gestor altera");
   $("#me-dados").open = !fd.morada || !DB.defEnc?.destino;
   $("#me-assin").value = LS.get("sy_enc_assin", "Com os melhores cumprimentos,\nSYTALMAD");
   $("#me-busca").value = ""; $("#me-res").innerHTML = ""; $("#me-erro").textContent = "";
