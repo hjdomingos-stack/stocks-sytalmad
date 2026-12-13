@@ -7,6 +7,9 @@
 
    Usa a biblioteca jsPDF (vendor/jspdf.umd.min.js, licença MIT), que só
    é carregada na primeira vez que se gera um PDF.
+   verPdf(blob, titulo) mostra um PDF dentro da app (janela m-pdf), desenhado
+   com o pdf.js (vendor/pdfjs.min.js, Mozilla, licença Apache 2.0), porque o
+   Chrome do Android não mostra PDFs dentro de uma página.
    Medidas em milímetros; a folha A4 tem 210 × 297.
 
    pdfPedido(p) → Blob, com p = {
@@ -115,4 +118,29 @@ function cabecalho(doc, p, pag, total, X0, XF){
     x += w;
   }
   doc.setFontSize(8); doc.text(`Página ${pag}${total > 1 ? " de " + total : ""}`, XF, 93.5, { align: "right" });
+}
+
+/* ---------------------------------------------------------------------
+   Pré-visualização: desenha cada página do PDF numa imagem (canvas)
+   --------------------------------------------------------------------- */
+async function verPdf(blob, titulo){
+  const caixa = $("#pv-paginas");
+  $("#pv-tit").textContent = titulo || "Pré-visualização";
+  caixa.innerHTML = `<p class="muted">A preparar…</p>`;
+  $("#m-pdf").classList.add("on");
+  if (!window.pdfjsLib){
+    await carregarScript("vendor/pdfjs.min.js");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdfjs.worker.min.js";
+  }
+  // isEvalSupported: false = não executa código vindo do PDF (recomendação de segurança do pdf.js)
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+  caixa.innerHTML = "";
+  const larg = Math.min(caixa.clientWidth - 28, 820), dpr = window.devicePixelRatio || 1;
+  for (let i = 1; i <= pdf.numPages; i++){
+    const pag = await pdf.getPage(i), v0 = pag.getViewport({ scale: 1 });
+    const vp = pag.getViewport({ scale: larg / v0.width * dpr });
+    const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+    caixa.appendChild(cv);
+    await pag.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+  }
 }

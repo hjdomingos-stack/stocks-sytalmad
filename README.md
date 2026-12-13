@@ -59,12 +59,13 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
   - *Tablet Android / iPad*: abre a janela "Partilhar" do sistema com o PDF e o texto; escolhe-se o **Outlook** (uma página web não pode escolher a app sozinha). O email do fornecedor fica copiado: cola-se em "Para".
   - *Computador Windows*: descarrega um `Pedido_….eml`, um email por enviar com destinatário, assunto, texto e o PDF anexado. Ao abri-lo, abre no Outlook pronto a enviar (se o Outlook não for o programa predefinido, o Windows pergunta com que app abrir). No Chrome, "Abrir sempre ficheiros deste tipo" faz isto sozinho.
   - *Descarregar PDF* e *Copiar texto* para outros casos.
+- **Pré-visualizar**: mostra o PDF dentro da app (também no tablet Android), tal como vai sair, sem gastar número (aparece "(a atribuir)").
 - Depois de enviar, confirma-se e os artigos ficam "Encomendado" com a data e a quantidade; saem da lista sozinhos quando a entrada repõe o stock. Voltar a enviar sem mudar nada usa o mesmo número.
 
 **Gestão** (gestor).
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
 - *Fornecedores*: todos os fornecedores dos artigos (e os criados aqui), com email, Cc, NIF, telefone e morada. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os que não têm email ou morada aparecem como "por preencher".
-- *Pedidos*: os pedidos de encomenda criados (nº, data, fornecedor, artigos, prazo), com pesquisa e um botão para voltar a gerar o PDF.
+- *Pedidos*: os pedidos de encomenda criados (nº, data, fornecedor, artigos, prazo), com pesquisa e os botões **Ver** (pré-visualizar) e **PDF** (descarregar de novo).
 - Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos).
 - *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
 
@@ -118,7 +119,8 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 
 - Cada movimento tem um `client_id` gerado no tablet: reenviar depois de uma falha de rede **não duplica**.
 - O **stock** é calculado na base de dados (vista `v_stock`): `qt_inicial + entradas − saídas`, sem os anulados, como a folha STOCK. O tablet mostra esse valor mais os seus movimentos ainda por enviar.
-- Sincroniza a cada 30 s, ao voltar a rede e logo após cada registo. O estado aparece no topo (Online / por enviar / sem ligação).
+- Sincroniza a cada 30 s, ao voltar a rede e logo após cada registo. O estado aparece no topo (Online / por enviar / sem ligação), ao lado do utilizador ligado e do perfil.
+- **Versão nova**: de 3 em 3 minutos (e quando o tablet volta a ficar ativo) a app confirma se os seus ficheiros mudaram no site. Se mudaram (depois de um merge para o `main`), aparece a barra amarela "Há uma versão nova da app" com **Atualizar agora**. Os movimentos por enviar ficam guardados no tablet e não se perdem.
 
 **Base de dados** (`supabase/schema.sql`, pode correr-se de novo sem perder dados):
 
@@ -227,4 +229,5 @@ ferramentas/excel_para_supabase.py   carga inicial a partir do Excel
 ferramentas/teste-local/   Supabase falso para testes
 vendor/supabase.js         supabase-js 2.120.0 (licença MIT)
 vendor/jspdf.umd.min.js    jsPDF 2.5.2 (licença MIT, vendor/jspdf.LICENSE), carregado só ao gerar um PDF
+vendor/pdfjs*.js           pdf.js 3.11.174 (Mozilla, licença Apache 2.0, vendor/pdfjs.LICENSE), só para pré-visualizar PDFs
 ```

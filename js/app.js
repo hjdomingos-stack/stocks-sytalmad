@@ -232,9 +232,9 @@ function renderEstado(){
   $("#badge").hidden = !fila; $("#badge").textContent = fila;
   // quem está ligado e o perfil (ao lado do estado); o nome vem de perfis.nome, senão o email
   const u = $("#utilizador"), papel = D.gestor ? "Gestor" : "Operador";
-  const quem = D.modo === "supabase" ? (D.nome || D.sessao?.user?.email || "") : "Demonstração";
+  const quem = D.modo === "supabase" ? (D.nome || D.sessao?.user?.email || "") : "";    // na demonstração só o perfil
   u.className = "utilizador " + (D.gestor ? "gestor" : "operador");
-  u.innerHTML = `<svg class="ic"><use href="#i-user"/></svg><b>${esc(quem)}</b><i>${papel}</i>`;
+  u.innerHTML = `<svg class="ic"><use href="#i-user"/></svg>${quem ? `<b>${esc(quem)}</b>` : ""}<i>${papel}</i>`;
   u.title = `${D.sessao?.user?.email || quem} · ${papel} (toque para ir às Definições, onde pode terminar a sessão)`;
 }
 D.aoMudar = () => { renderEstado(); aplicarPapel(); contarEncomendar(); if (vista === "picar") render(); };
@@ -505,6 +505,7 @@ document.addEventListener("click", async e => {
     else if (d.criar) abrirArtigo(null, d.criar);
     else if (d.gforn) abrirFornecedor(d.gforn);
     else if (d.gped) await pdfDoPedido(DB.encomendas[+d.gped]);
+    else if (d.gpedver) await pdfDoPedido(DB.encomendas[+d.gpedver], true);
     else if (d.je){ const a = artigoPorCodigo(d.je); await marcarEncomendado([a], !a.je); renderEncomendas(); toast(a.je ? `✓ ${a.c} marcado como encomendado` : `${a.c} volta a "por encomendar"`); }
     else if (d.encmarca){ const l = listaEncomendar().filter(x => !x.a.je && (x.a.f || "(sem fornecedor)") === d.encmarca).map(x => x.a);
       if (await pergunta(`Marcar ${l.length} ${l.length === 1 ? "artigo" : "artigos"} de ${d.encmarca} como encomendados?`, { sim: "Marcar" })){ await marcarEncomendado(l, true); renderEncomendas(); toast("✓ Marcados como encomendados"); } }
@@ -518,6 +519,9 @@ document.addEventListener("click", async e => {
       case "b-ent": confirmar(false, "ENTRADA"); break;
       case "b-sai": confirmar(false, "SAIDA"); break;
       case "b-cancelar": pend = null; render(); break;
+      case "b-atualizar": await atualizarApp(); break;
+      case "me-ver": await preVisualizarEncomenda(); break;
+      case "pv-fechar": $("#m-pdf").classList.remove("on"); break;
       case "b-cf-errado": if (pend?.cf && await pergunta(`O código ${pend.cf.cb} está ligado a ${pend.art.c} · ${pend.art.d}. Desligar e escolher outro artigo? A quantidade picada não é registada.`, { sim: "Desligar" })){
         const txt = pend.cf.cb; await desligarCodigo(txt); pend = null; render(); abrirAssociar(txt); } break;
       case "as-novo": { const txt = ASSOC.txt; fecharModais(); abrirArtigo(null, txt); break; }
@@ -617,6 +621,48 @@ $("#f-login").addEventListener("submit", async e => {
   try { await entrar($("#lg-email").value.trim(), $("#lg-pass").value); location.reload(); }
   catch (err){ $("#lg-erro").textContent = /invalid/i.test(err.message) ? "Email ou palavra-passe errados." : err.message; }
 });
+
+/* ---------------------------------------------------------------------
+   Versão nova da app (depois de um merge para o main, a Netlify publica)
+   O tablet fica com a app aberta o dia todo, por isso de vez em quando
+   pergunta ao servidor se os ficheiros da app mudaram (index.html, js, css;
+   não os de vendor/). Usa o ETag/Last-Modified que a Netlify manda; se o
+   servidor não os mandar, compara o próprio conteúdo. Se mudou, aparece a
+   barra "Há uma versão nova" com o botão Atualizar (recarrega a página; os
+   movimentos por enviar estão guardados no tablet e não se perdem).
+   --------------------------------------------------------------------- */
+let VERSAO_APP = null;
+const ficheirosApp = () => [location.href.split(/[?#]/)[0],
+  ...$$("script[src], link[rel=stylesheet]").map(e => e.src || e.href)
+    .filter(u => u.startsWith(location.origin) && !/\/vendor\//.test(u))];     // só os da app (não as letras do Google nem vendor/)
+async function assinaturaApp(){
+  const partes = await Promise.all(ficheirosApp().map(async u => {
+    let r = await fetch(u, { method: "HEAD", cache: "no-store" });
+    if (!r.ok) return "-";                                          // ex.: js/demo-dados.js não existe no site
+    const h = r.headers.get("etag") || r.headers.get("last-modified");
+    if (h) return h;
+    r = await fetch(u, { cache: "no-store" }); const t = await r.text();      // sem cabeçalhos: compara o conteúdo
+    let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0;
+    return t.length + ":" + x;
+  }));
+  return partes.join("|");
+}
+async function verificarVersao(){
+  if (location.protocol === "file:" || !navigator.onLine || !$("#nova-versao").hidden) return;
+  try {
+    const a = await assinaturaApp();
+    if (VERSAO_APP === null) VERSAO_APP = a;
+    else if (a !== VERSAO_APP){ $("#nova-versao").hidden = false; som("bip"); }
+  } catch (e){ console.warn("verificar versão", e); }
+}
+async function atualizarApp(){
+  if (pend && !await pergunta(`O artigo ${pend.art.c} está picado e ainda não foi registado. Atualizar mesmo assim?`, { sim: "Atualizar" })) return;
+  if (LAYOUT._sujo && !await pergunta("O layout do mapa tem alterações por guardar (ficam neste tablet). Atualizar mesmo assim?", { sim: "Atualizar" })) return;
+  location.reload();
+}
+setTimeout(verificarVersao, 5000);
+setInterval(verificarVersao, 3 * 60 * 1000);                 // de 3 em 3 minutos
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") verificarVersao(); });
 
 /* manter o ecrã ligado; sincronizar quando volta a rede */
 async function acordado(){ try { await navigator.wakeLock?.request("screen"); } catch {} }

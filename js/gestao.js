@@ -181,6 +181,18 @@ async function enviarEncomenda(como){
   } catch (err){ som("erro"); $("#me-erro").textContent = err.message || String(err); }
   finally { botoes.forEach(b => { b.disabled = false; }); }
 }
+/* Pré-visualizar o PDF tal como vai sair, sem criar o pedido (o número só é dado ao enviar/descarregar) */
+async function preVisualizarEncomenda(){
+  $("#me-erro").textContent = "";
+  try {
+    const { ls, email } = validarEnc();
+    const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim() };
+    const mesmo = ENC.pedido && ENC.pedidoAss === JSON.stringify([ls.map(l => [l.a.c, l.qt]), extra, email]);
+    const ped = mesmo ? ENC.pedido : { numero: "(a atribuir)", data: new Date().toISOString(), ...extra,
+      linhas: ls.map(l => ({ codigo: l.a.c, descricao: l.a.d, unidade: l.a.u || "", quantidade: l.qt })) };
+    await verPdf(await gerarPdf(ped), mesmo ? `Pedido Nº ${ped.numero}` : "Pré-visualização do pedido (o número é dado ao enviar)");
+  } catch (err){ som("erro"); $("#me-erro").textContent = err.message || String(err); }
+}
 /* Cria o pedido (número) ou reaproveita o já criado nesta janela, se as linhas e os dados não mudaram */
 async function obterPedido(ls, email){
   const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim() };
@@ -342,13 +354,16 @@ function renderGPedidos(){
       <td class="muted">${esc(e.email || "")}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
       <td>${dataPT(e.prazo)}</td>
-      <td>${e.numero ? `<button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` : ""}</td></tr>`).join("")}</table>`;
+      <td class="ped-acoes">${e.numero ? `<button class="btn" data-gpedver="${i}"><svg class="ic"><use href="#i-lupa"/></svg>Ver</button>
+        <button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` : ""}</td></tr>`).join("")}</table>`;
 }
-/* Volta a gerar o PDF de um pedido já criado (com os dados atuais do fornecedor e da morada de entrega) */
-async function pdfDoPedido(e){
+/* Volta a gerar o PDF de um pedido já criado (com os dados atuais do fornecedor e da morada de entrega).
+   ver = true: mostra-o na app em vez de o descarregar. */
+async function pdfDoPedido(e, ver){
   const f = (DB.fornecedores || {})[e.forn] || {};
   const blob = await pdfPedido({ numero: e.numero, data: e.data, prazo: e.prazo, ref: e.ref, obs: e.obs, destino: DB.defEnc?.destino || "", linhas: e.linhas,
     forn: { ...f, nome: e.forn === SEM_FORN ? "" : e.forn, email: e.email || f.email } });
+  if (ver) return verPdf(blob, `Pedido Nº ${e.numero}`);
   baixarBlob(`Pedido_${e.numero}.pdf`, blob);
 }
 const COLS_ART = [
