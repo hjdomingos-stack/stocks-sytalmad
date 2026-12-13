@@ -38,6 +38,7 @@ Conceitos-chave:
 - Perfis: tabela `perfis` (`operador`/`gestor`), função `e_gestor()`. Os valores € estão em `artigos_custos` (só gestores). `body.gestor` + classe `.so-gestor` escondem coisas no ecrã.
 - Pistola: teclado HID com sufixo Enter; uma leitura dentro de um campo é uma rajada (< `OPC.rajada` ms entre teclas). Campos com `data-leitura` recebem o código lido.
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
+- Códigos do fornecedor: tabela `codigos_fornecedor` (código de barras → artigo + unidades por leitura); em memória `CODIGOS` (chave → `{ cb, c, un }`), fila offline `COD_PEND`. Um código desconhecido no Picar abre a janela `m-assoc` (`abrirAssociar()` em `app.js`).
 
 ## Ramos e publicação
 - `main` é o ramo principal e o que a Netlify publica para os tablets. **Nunca fazer commit nem push diretamente para o `main`.**

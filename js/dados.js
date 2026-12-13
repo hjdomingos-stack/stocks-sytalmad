@@ -13,8 +13,11 @@
      LAYOUT  { armazem: {largura, profundidade}, elementos: [...] } (mapa)
      MOVS    movimentos feitos NESTE tablet { id, modo, tipo, c, data, qt, ref, enviadoEm, ... }
      ART_PEND localizações mudadas sem rede, por enviar
+     COD_PEND códigos do fornecedor associados/desligados ainda por enviar [{ op: "set"|"del", cb, c, un }]
+     CODIGOS  códigos de barras dos fornecedores: chave(código) → { cb, c (artigo), un (unidades por leitura) }
+              (vêm de DB.codigos; ver "Códigos do fornecedor" mais abaixo)
    Stock mostrado = stock do servidor + movimentos deste tablet ainda não incluídos (stockEstimado).
-   Chaves no localStorage: sy_<modo>_db / _layout / _movs / _artpend, sy_cfg, sy_opc, sy_ctx, sy_papel.
+   Chaves no localStorage: sy_<modo>_db / _layout / _movs / _artpend / _codpend, sy_cfg, sy_opc, sy_ctx, sy_papel.
    ===================================================================== */
 const D = {
   cfg: Object.assign({ url: "", chave: "", dispositivo: "tablet" }, window.CONFIG
@@ -23,17 +26,18 @@ const D = {
   online: navigator.onLine, aEnviar: false, erroRede: null, ultimaSinc: null,
   aoMudar: () => {}
 };
-let DB, LAYOUT, MOVS, ART_PEND;     // cópia local
-let INDICE = new Map(), POR_ID = new Map();
+let DB, LAYOUT, MOVS, ART_PEND, COD_PEND = [];     // cópia local
+let INDICE = new Map(), POR_ID = new Map(), CODIGOS = new Map();
 
 const K = n => `sy_${D.modo}_${n}`;
-function guardarLocal(){ LS.set(K("db"), DB); LS.set(K("layout"), LAYOUT); LS.set(K("movs"), MOVS); LS.set(K("artpend"), ART_PEND); }
+function guardarLocal(){ LS.set(K("db"), DB); LS.set(K("layout"), LAYOUT); LS.set(K("movs"), MOVS); LS.set(K("artpend"), ART_PEND); LS.set(K("codpend"), COD_PEND); }
 function guardarMovs(){ LS.set(K("movs"), MOVS); }
 
 function indexar(){
   INDICE = new Map(); POR_ID = new Map();
   for (const a of DB.artigos){ const k = chave(a.c); if (!INDICE.has(k)) INDICE.set(k, []); INDICE.get(k).push(a); }
   for (const e of LAYOUT.elementos) POR_ID.set(e.id, e);
+  CODIGOS = new Map((DB.codigos || []).map(x => [chave(x.cb), x]));
 }
 const artigoPorCodigo = c => DB.artigos.find(a => a.c === c) || (DB.inativos || []).find(a => a.c === c);
 const VERSAO_DEMO = 3;   // subir quando os dados/layout da demonstração mudam (os tablets recarregam-nos)
@@ -63,14 +67,14 @@ async function iniciarDados(){
   }
   D.modo = D.sb && D.sessao ? "supabase" : "demo";
   DB = LS.get(K("db"), null); LAYOUT = LS.get(K("layout"), null);
-  MOVS = LS.get(K("movs"), []); ART_PEND = LS.get(K("artpend"), {});
+  MOVS = LS.get(K("movs"), []); ART_PEND = LS.get(K("artpend"), {}); COD_PEND = LS.get(K("codpend"), []);
   if (D.modo === "demo" && (!DB || DB.versao !== VERSAO_DEMO || (window.DADOS_DEMO && DB.origem !== "demo-real"))){ const d = dadosDemo(); DB = d.db; LAYOUT = d.layout; MOVS = []; guardarLocal(); }
   DB = DB || { artigos: [], obras: [], geradoEm: 0 };
   D.papel = D.modo === "demo" ? LS.get("sy_demo_papel", "gestor") : LS.get("sy_papel", "operador");
   LAYOUT = LAYOUT || { armazem: { largura: 40, profundidade: 25 }, elementos: [] };
   indexar();
 }
-function repor_demo(){ const d = dadosDemo(); DB = d.db; LAYOUT = d.layout; MOVS = []; ART_PEND = {}; guardarLocal(); indexar(); }
+function repor_demo(){ const d = dadosDemo(); DB = d.db; LAYOUT = d.layout; MOVS = []; ART_PEND = {}; COD_PEND = []; guardarLocal(); indexar(); }
 
 async function entrar(email, pass){
   if (!D.sb) throw new Error("Supabase não configurado");
@@ -138,6 +142,7 @@ async function sincronizar(){
       delete ART_PEND[codigo];
     }
     LS.set(K("artpend"), ART_PEND);
+    await enviarCodigos();
     await lerPapel();
     await carregarServidor();
     D.online = true; D.erroRede = null; D.ultimaSinc = Date.now();
@@ -157,14 +162,17 @@ async function todas(fq){
 }
 async function carregarServidor(){
   const t0 = Date.now();
-  const [stock, elementos, defs, obras, forns, encs] = await Promise.all([
+  const [stock, elementos, defs, obras, forns, encs, cods] = await Promise.all([
     todas(() => D.sb.from("v_stock").select("codigo,descricao,fornecedor,localizacao_id,nivel,unidade,stock_minimo,valor_unit,stock_atual,estado,ativo," +
       "ja_encomendado,observacoes,qt_inicial,data_stock_inicial,n_saidas,saidas,consumo_mes,ultima_saida,ultima_entrada,rotacao").order("codigo")),
     todas(() => D.sb.from("armazem_elementos").select("*").order("codigo")),
     D.sb.from("definicoes").select("valor").eq("chave", "armazem").maybeSingle(),
     D.sb.from("movimentos").select("referencia").eq("tipo", "SAIDA").not("referencia", "is", null).order("id", { ascending: false }).limit(400),
     D.sb.from("fornecedores").select("nome,email,cc"),
-    D.sb.from("encomendas").select("fornecedor,email,linhas,criado_em").order("criado_em", { ascending: false }).limit(300)
+    D.sb.from("encomendas").select("fornecedor,email,linhas,criado_em").order("criado_em", { ascending: false }).limit(300),
+    // se a tabela ainda não existir (schema.sql antigo), a app continua: fica com os códigos que já tinha
+    todas(() => D.sb.from("codigos_fornecedor").select("codigo_barras,artigo,unidades").order("codigo_barras"))
+      .catch(e => { console.warn("codigos_fornecedor", e); return null; })
   ]);
   if (forns.error) throw forns.error;
   if (encs.error) throw encs.error;
@@ -176,14 +184,17 @@ async function carregarServidor(){
       je: !!a.ja_encomendado, obs: a.observacoes || "", qi: +a.qt_inicial || 0, di: a.data_stock_inicial, ns: +a.n_saidas || 0, qs: +a.saidas || 0,
       cm: +a.consumo_mes || 0, us: a.ultima_saida, ue: a.ultima_entrada, rot: a.rotacao || "" };
   };
+  const codigosAntes = DB.codigos || [];
   DB = {
     artigos: stock.filter(a => a.ativo !== false).map(conv),
     inativos: stock.filter(a => a.ativo === false).map(conv),
     obras: [...new Set((obras.data || []).map(o => o.referencia))].slice(0, 40),
     fornecedores: Object.fromEntries(forns.data.map(f => [f.nome, { email: f.email || "", cc: f.cc || "" }])),
     encomendas: encs.data.map(e => ({ forn: e.fornecedor, email: e.email, data: e.criado_em, linhas: e.linhas })),
+    codigos: cods ? cods.map(x => ({ cb: x.codigo_barras, c: x.artigo, un: +x.unidades || 1 })) : codigosAntes,
     geradoEm: t0, origem: "supabase"
   };
+  COD_PEND.forEach(aplicarCodigo);        // o que ainda não foi enviado continua a valer neste tablet
   if (!LAYOUT._sujo) LAYOUT = { armazem: defs.data?.valor || { largura: 40, profundidade: 25 }, elementos };
   guardarLocal(); indexar();
 }
@@ -218,6 +229,65 @@ async function guardarLayout(){
   delete LAYOUT._sujo; delete LAYOUT._apagados;
   for (const a of DB.artigos) if (a.loc && !LAYOUT.elementos.some(e => e.id === a.loc)) { a.loc = null; a.niv = ""; }
   guardarLocal(); indexar();
+}
+
+/* ---------------------------------------------------------------------
+   Códigos do fornecedor
+   As caixas chegam com o código de barras do fornecedor (ex.: EAN), que não
+   é o código do artigo. Na primeira leitura, o operador diz a que artigo
+   corresponde e quantas unidades vale cada leitura (caixa de 50 → 50).
+   Daí em diante, picar a caixa é o mesmo que picar o artigo.
+   Grava-se primeiro no tablet (funciona sem rede) e envia-se em sincronizar().
+   No Supabase: tabela codigos_fornecedor (todos associam; mudar/desligar só
+   quem associou ou um gestor).
+   --------------------------------------------------------------------- */
+const codigosDoArtigo = c => (DB.codigos || []).filter(x => x.c === c);
+function aplicarCodigo(op){      // aplica uma associação/desligação à cópia local
+  DB.codigos = (DB.codigos || []).filter(x => chave(x.cb) !== chave(op.cb));
+  if (op.op === "set") DB.codigos.push({ cb: op.cb, c: op.c, un: op.un });
+}
+/* Liga o código lido (txt) ao artigo a; un = unidades por leitura. Devolve a associação. */
+function associarCodigo(txt, a, un){
+  const cb = chave(txt);
+  if (!cb) throw new Error("Código vazio.");
+  if (cb.startsWith("#")) throw new Error("Os códigos começados por # são os comandos da pistola.");
+  if (!/^[\x20-\x7E]+$/.test(cb)) throw new Error("O código só pode ter letras, números e símbolos simples.");
+  const art = [...DB.artigos, ...(DB.inativos || [])].find(x => chave(x.c) === cb);
+  if (art) throw new Error(`${cb} já é o código do artigo ${art.c}.`);
+  if (!(un > 0) || un > 1e6) throw new Error("Indique quantas unidades vale cada leitura (1 se for uma unidade).");
+  const op = { op: "set", cb, c: a.c, un };
+  aplicarCodigo(op);
+  if (D.modo === "supabase"){ COD_PEND.push(op); agendarEnvio(300); }
+  guardarLocal(); indexar();
+  return CODIGOS.get(cb);
+}
+async function desligarCodigo(cb){
+  cb = chave(cb);
+  if (D.modo === "supabase"){
+    const porEnviar = COD_PEND.some(o => chave(o.cb) === cb);
+    if (!porEnviar) precisaLigacao();
+    const { data, error } = await D.sb.from("codigos_fornecedor").delete().eq("codigo_barras", cb).select("codigo_barras");
+    if (error && !porEnviar) throw error;
+    if (!error && !data.length && !porEnviar) throw new Error("Só quem associou este código, ou um gestor, o pode desligar.");
+    COD_PEND = COD_PEND.filter(o => chave(o.cb) !== cb);
+  }
+  aplicarCodigo({ op: "del", cb }); guardarLocal(); indexar();
+}
+/* Envia a fila COD_PEND (chamado por sincronizar). Erro de rede: fica para a próxima. */
+async function enviarCodigos(){
+  while (COD_PEND.length){
+    const op = COD_PEND[0];
+    const r = op.op === "set"
+      ? await D.sb.from("codigos_fornecedor").upsert({ codigo_barras: op.cb, artigo: op.c, unidades: op.un })
+      : await D.sb.from("codigos_fornecedor").delete().eq("codigo_barras", op.cb);
+    if (r.error){
+      if (ehErroRede(r.error)) throw r.error;
+      if (/PGRST205|42P01/.test(r.error.code)){ console.warn("Falta correr o schema.sql (tabela codigos_fornecedor)"); return; }   // fica guardado
+      console.warn("codigos_fornecedor", r.error);
+      toast(`O código ${op.cb} não ficou ligado a ${op.c}: ${r.error.message}`, true);
+    }
+    COD_PEND.shift(); LS.set(K("codpend"), COD_PEND);
+  }
 }
 
 /* ---------------------------------------------------------------------
