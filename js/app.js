@@ -16,13 +16,16 @@
 
    Estado principal deste ficheiro:
      CTX   contexto da picagem (modo ESCOLHER/ENTRADA/SAIDA, guia, obra, subtipo)
-     OPC   opções do tablet (Definições)
-     pend  artigo picado à espera de confirmação { art, qt, novo }
+     OPC   opções do tablet (Definições); OPC.codforn liga/desliga os códigos do fornecedor
+     pend  artigo picado à espera de confirmação { art, qt, novo, cf }
+           (cf = código do fornecedor com que foi picado, se foi o caso)
+     ASSOC código desconhecido à espera de ser ligado a um artigo (janela m-assoc)
      vista separador visível ("picar", "mapa", "movs", ...)
    ===================================================================== */
 let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
-let OPC = Object.assign({ auto: true, som: true, neg: true, rajada: 50 }, LS.get("sy_opc", {}));
-let pend = null;            // artigo a ser picado: { art, qt, novo } (novo = a próxima tecla substitui a quantidade)
+let OPC = Object.assign({ auto: true, som: true, neg: true, codforn: true, rajada: 50 }, LS.get("sy_opc", {}));
+let pend = null;            // artigo a ser picado: { art, qt, novo, cf } (novo = a próxima tecla substitui a quantidade)
+let ASSOC = null;           // { txt } código lido que não existe: o operador escolhe o artigo
 let vista = "picar", copiarLista = [];
 const TIPOS = { ENTRADA: ["NORMAL", "DEVOLUÇÃO"], SAIDA: ["NORMAL", "ACERTO"] };
 const guardarCtx = () => LS.set("sy_ctx", CTX);
@@ -58,7 +61,7 @@ document.addEventListener("keydown", e => {
       if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
       alvo.blur();
     } else e.preventDefault();
-    if ($(".modal.on") && !campo && !$("#m-enc").classList.contains("on")) return;
+    if ($(".modal.on") && !campo && !$("#m-enc").classList.contains("on") && !$("#m-assoc").classList.contains("on")) return;
     if (txt.trim()) lido(txt); else if (pend && !campo && vista === "picar" && CTX.modo !== "ESCOLHER") confirmar();
     return;
   }
@@ -77,21 +80,27 @@ function mostrarBuf(){ const el = $("#buf"); if (el) el.textContent = buf.map(b 
 function lido(txt){
   if (vista === "config") return resultadoTeste(txt);          // em Definições, qualquer leitura é o teste da pistola
   const k = chave(txt);
+  if ($("#m-assoc").classList.contains("on")) return lidoAssoc(k);
   if (k.startsWith("#")) return comando(k);
   const lista = INDICE.get(k);
   if (!lista){
+    // Códigos do fornecedor (opção em Definições). Desligada: fica como antes, só as nossas etiquetas.
+    const cf = OPC.codforn && CODIGOS.get(k), a = cf && DB.artigos.find(x => x.c === cf.c);
+    if (a) return escolher(a, cf);                                     // código do fornecedor já conhecido
     if (vista === "gestao" && D.gestor){ som("bip"); return abrirArtigo(null, txt.trim()); }
+    if (OPC.codforn && !$("#m-enc").classList.contains("on")) return abrirAssociar(txt.trim());   // código novo: a que artigo corresponde?
     som("erro"); toast("Código não encontrado: " + txt, true); return; }
   if (lista.length > 1) return abrirProcura(k);
   escolher(lista[0]);
 }
-function escolher(a){
+/* cf (opcional) = código do fornecedor lido: cada leitura vale cf.un unidades */
+function escolher(a, cf){
   if ($("#m-enc").classList.contains("on")) return adicionarEnc(a);    // a pistola acrescenta à encomenda aberta
   fecharModais();
   if (vista === "mapa") return Mapa.lido(a);
   if (vista === "gestao"){ som("bip"); return abrirArtigo(a); }
   if (vista !== "picar") irPara("picar");
-  selecionar(a);
+  selecionar(a, cf);
 }
 function comando(k){
   if (k === "#ENTRADA" || k === "#SAIDA"){
@@ -106,12 +115,13 @@ function comando(k){
 /* ---------------------------------------------------------------------
    Picagem
    --------------------------------------------------------------------- */
-function selecionar(a){
-  if (pend && pend.art === a){ pend.qt = qtTxt(num(pend.qt || 0) + 1); pend.novo = true; }
+function selecionar(a, cf){
+  const un = cf ? cf.un : 1;            // caixa do fornecedor: soma as unidades da caixa
+  if (pend && pend.art === a){ pend.qt = qtTxt(num(pend.qt || 0) + un); pend.novo = true; if (cf) pend.cf = cf; }
   else {
     if (pend && CTX.modo === "ESCOLHER"){ som("erro"); toast(`Primeiro escolha ENTRADA ou SAÍDA para ${pend.art.c}`, true); return; }
     if (pend && OPC.auto && num(pend.qt) > 0) confirmar(true);
-    pend = { art: a, qt: "1", novo: true };
+    pend = { art: a, qt: qtTxt(un), novo: true, cf };
   }
   som("bip"); render();
 }
@@ -176,6 +186,7 @@ function render(){
         <div class="art-desc">${esc(a.d)}</div>
         <div class="art-cb">${cb}</div>
         <div class="art-meta">${loc ? `<span class="tag"><svg class="ic"><use href="#i-pin"/></svg>${esc(loc)}</span>` : `<span class="tag sem">Sem localização</span>`}
+          ${pend.cf ? `<span class="cf">Cód. fornecedor <b>${esc(pend.cf.cb)}</b> · cada leitura = <b>${fmt(pend.cf.un)}</b> <button class="lnk" id="b-cf-errado">Artigo errado?</button></span>` : ""}
           ${a.f ? `<span>Fornecedor <b>${esc(a.f)}</b></span>` : ""}${a.u ? `<span>Unidade <b>${esc(a.u)}</b></span>` : ""}${a.m ? `<span>Mínimo <b>${fmt(a.m)}</b></span>` : ""}</div>
         <div class="numeros">
           <div><div class="l">Stock atual</div><div class="n">${fmt(s)}</div></div>
@@ -274,7 +285,7 @@ function renderConfig(){
   $("#i-dados").innerHTML = `<b>${DB.artigos.length}</b> artigos · ${LAYOUT.elementos.length} elementos no mapa · ` +
     (DB.origem === "supabase" ? `lido do Supabase às ${new Date(DB.geradoEm).toLocaleTimeString("pt-PT")}` : DB.origem === "excel" ? `do ficheiro ${esc(DB.ficheiro)}` : "dados fictícios de demonstração");
   $("#b-demo").hidden = sb; $("#w-papel").hidden = sb; $("#o-papel").value = D.papel;
-  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg;
+  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg; $("#o-codforn").checked = OPC.codforn;
   $("#l-obras").innerHTML = (DB.obras || []).map(o => `<option value="${esc(o)}">`).join("");
 }
 function filtrar(q, lista = DB.artigos){
@@ -371,6 +382,43 @@ function imprimir(modo){
 }
 
 /* ---------------------------------------------------------------------
+   Código desconhecido → ligar a um artigo (códigos do fornecedor)
+   Abre-se quando se pica um código que não existe (ex.: o EAN da caixa do
+   fornecedor). O operador pica a etiqueta do artigo ou procura-o, e diz
+   quantas unidades vale cada leitura. Ver associarCodigo() em dados.js.
+   --------------------------------------------------------------------- */
+function abrirAssociar(txt){
+  fecharModais(); som("bip");
+  ASSOC = { txt };
+  $("#as-cod").textContent = chave(txt); $("#as-un").value = "1"; $("#as-busca").value = ""; $("#as-erro").textContent = "";
+  renderAssociar();
+  $("#m-assoc").classList.add("on");
+}
+function renderAssociar(){
+  const q = $("#as-busca").value.trim();
+  $("#as-res").innerHTML = q ? filtrar(q).slice(0, 30).map(a => `<button class="res" data-acod="${esc(a.c)}"><b>${esc(a.c)}</b><span>${esc(a.d)}${a.f ? " · " + esc(a.f) : ""}</span>${a.loc ? `<i class="tag-p">${esc(textoLocal(a))}</i>` : ""}</button>`).join("")
+    || `<div class="vazio-tab">Nada encontrado.</div>` : "";
+}
+/* leitura com a janela aberta: deve ser a etiqueta do artigo (ou outro código do fornecedor já conhecido) */
+function lidoAssoc(k){
+  if (k.startsWith("#")){ if (k === "#CANCELAR") fecharModais(); return; }
+  const lista = INDICE.get(k), cf = CODIGOS.get(k);
+  if (lista && lista.length === 1) return associarA(lista[0]);
+  if (lista){ $("#as-busca").value = k; renderAssociar(); som("bip"); return; }
+  const a = cf && DB.artigos.find(x => x.c === cf.c);
+  if (a) return associarA(a);
+  som("erro"); $("#as-erro").textContent = `${k} também não é conhecido. Pique a etiqueta do artigo ou procure-o.`;
+}
+function associarA(a){
+  try {
+    const cf = associarCodigo(ASSOC.txt, a, num($("#as-un").value));
+    $("#m-assoc").classList.remove("on"); ASSOC = null;
+    toast(`✓ ${cf.cb} ligado a ${a.c}${cf.un !== 1 ? ` (${fmt(cf.un)} por leitura)` : ""}`);
+    escolher(a, cf);
+  } catch (err){ som("erro"); $("#as-erro").textContent = err.message || String(err); }
+}
+
+/* ---------------------------------------------------------------------
    Procura manual
    --------------------------------------------------------------------- */
 function abrirProcura(q = ""){
@@ -454,11 +502,17 @@ document.addEventListener("click", async e => {
     else if (d.encforn) abrirEncomenda(d.encforn);
     else if (d.encart){ const a = artigoPorCodigo(d.encart); abrirEncomenda(a.f || SEM_FORN, a); }
     else if (d.meadd) adicionarEnc(artigoPorCodigo(d.meadd));
+    else if (d.acod) associarA(artigoPorCodigo(d.acod));
+    else if (d.rmcod){ if (await pergunta(`Desligar o código ${d.rmcod}? Na próxima leitura a app volta a perguntar a que artigo corresponde.`, { sim: "Desligar" })){ await desligarCodigo(d.rmcod); renderCodsArtigo(); } }
     else switch (b.id){
       case "b-ok": confirmar(); break;
       case "b-ent": confirmar(false, "ENTRADA"); break;
       case "b-sai": confirmar(false, "SAIDA"); break;
       case "b-cancelar": pend = null; render(); break;
+      case "b-cf-errado": if (pend?.cf && await pergunta(`O código ${pend.cf.cb} está ligado a ${pend.art.c} · ${pend.art.d}. Desligar e escolher outro artigo? A quantidade picada não é registada.`, { sim: "Desligar" })){
+        const txt = pend.cf.cb; await desligarCodigo(txt); pend = null; render(); abrirAssociar(txt); } break;
+      case "as-novo": { const txt = ASSOC.txt; fecharModais(); abrirArtigo(null, txt); break; }
+      case "ma-cb-add": await acrescentarCodArtigo(); break;
       case "b-procurar": abrirProcura(); break;
       case "b-ecra": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); break;
       case "estado": if (D.modo === "supabase") sincronizar(); break;
@@ -518,6 +572,8 @@ document.addEventListener("input", e => {
 $("#c-guia").addEventListener("input", e => { CTX.refE = e.target.value; guardarCtx(); });
 $("#c-obra").addEventListener("input", e => { CTX.refS = e.target.value; guardarCtx(); });
 $("#m-busca").addEventListener("input", renderProcura);
+$("#as-busca").addEventListener("input", renderAssociar);
+$("#as-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#as-res .res"); if (r) r.click(); } });
 $("#m-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#m-res .res"); if (r) r.click(); } });
 let _tBusca;   // a procura de movimentos vai ao servidor: espera que se pare de escrever
 $("#mv-busca").addEventListener("input", () => { clearTimeout(_tBusca); _tBusca = setTimeout(renderMovs, 350); });
@@ -539,7 +595,7 @@ $("#o-papel").addEventListener("change", e => { D.papel = e.target.value; LS.set
 $("#f-artigo").addEventListener("submit", e => { e.preventDefault(); guardarFormArtigo(); });
 ["#e-busca", "#e-forn", "#e-local"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
 $("#o-rajada").addEventListener("change", e => { OPC.rajada = +e.target.value; LS.set("sy_opc", OPC); });
-["auto", "som", "neg"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
+["auto", "som", "neg", "codforn"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
 $("#f-login").addEventListener("submit", async e => {
   e.preventDefault(); $("#lg-erro").textContent = "";
   try { await entrar($("#lg-email").value.trim(), $("#lg-pass").value); location.reload(); }

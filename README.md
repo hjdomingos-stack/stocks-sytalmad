@@ -38,6 +38,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 **Picar.** Um código de barras por artigo (o mesmo para entradas e saídas).
 - Modo **Escolher** (o normal): pica-se, escreve-se a quantidade e carrega-se em **Entrada** ou **Saída**. Os botões mostram com quanto fica o stock.
 - Modos fixos **Entrada** / **Saída**: para lotes (ex.: descarregar uma guia). Cada leitura conta como entrada (ou saída); aqui escolhe-se também DEVOLUÇÃO ou ACERTO, a guia de transporte ou a obra.
+- **Códigos do fornecedor**: as caixas chegam com o código de barras do fornecedor (EAN), que não é o do artigo. Na primeira vez que se pica um código desconhecido, a app pergunta a que artigo corresponde (pica-se a etiqueta do artigo ou procura-se) e **quantas unidades vale cada leitura** (ex.: caixa de 50 → 50). Daí em diante, picar a caixa é o mesmo que picar o artigo e soma as unidades da caixa. Funciona sem rede (envia depois). Se ligou ao artigo errado: no cartão, **Artigo errado?** O gestor vê e desliga os códigos de cada artigo em Gestão → Artigos. É uma **opção** de cada tablet (Definições → Opções, ligada de origem): as etiquetas da SYTALMAD e o registo como antes funcionam sempre; desligada, um código desconhecido volta a dar só "Código não encontrado".
 - Picar o mesmo artigo outra vez soma +1. Mostra stock, mínimo, localização e uma mini-planta.
 
 **Mapa.** O layout do armazém real (39 estantes nas filas A–I, paletes P1–P8, zona reservada, posto do armazenista) está descrito em `docs/layout-armazem.md`, com maquete 3D em `docs/maquete-armazem.html`. Tocar numa estante mostra o que lá está; picar um artigo mostra onde está. *Atribuir artigos*: escolhe-se a estante e o nível e picam-se os artigos. *Editar layout* (gestor): acrescentar, arrastar, mudar o tamanho, duplicar (E1 → E2…), apagar.
@@ -68,6 +69,8 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Atribuir localizações no mapa | ✓ | ✓ |
 | Desenhar o layout do armazém | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
+| Ligar um código do fornecedor a um artigo | ✓ | ✓ |
+| Desligar / mudar esse código | quem o ligou | ✓ |
 | Ver valores em € | | ✓ |
 | Criar / editar artigos, análises | | ✓ |
 
@@ -117,6 +120,7 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 | `armazem_elementos`, `definicoes` | layout do armazém |
 | `perfis` | quem é gestor |
 | `fornecedores`, `encomendas` | email de cada fornecedor e encomendas enviadas |
+| `codigos_fornecedor` | códigos de barras dos fornecedores → artigo, unidades por leitura |
 | `v_stock` | stock atual, estado (OK / ENCOMENDAR / NEGATIVO / A ESGOTAR), consumo, rotação |
 | `v_movimentos_orfaos` | movimentos com códigos que não existem nos artigos |
 
@@ -164,7 +168,7 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Quero… | Onde |
 |---|---|
 | Registar uma saída | Picar → picar → quantidade → **Saída** |
-| Descarregar uma guia | modo **Entrada** → escrever a guia → picar os artigos |
+| Descarregar uma guia | modo **Entrada** → escrever a guia → picar as caixas (código do fornecedor novo: picar a etiqueta do artigo e dizer quantas unidades tem a caixa) |
 | Corrigir um erro acabado de fazer | Picar (último registo) ou Movimentos → **Anular** (30 min) |
 | Corrigir um erro antigo | gestor: Movimentos → procurar → **Corrigir** (com motivo) |
 | Criar um artigo novo | gestor: Gestão → Artigos → **Novo artigo** (ou picar o código novo lá) |

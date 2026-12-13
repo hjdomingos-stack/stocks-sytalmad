@@ -288,6 +288,7 @@
         <label class="opcao"><input type="checkbox" id="o-auto"> No modo Entrada ou Saída, picar outro artigo confirma o anterior</label>
         <label class="opcao"><input type="checkbox" id="o-som"> Sons</label>
         <label class="opcao"><input type="checkbox" id="o-neg"> Avisar quando uma saída deixa o stock negativo</label>
+        <label class="opcao"><input type="checkbox" id="o-codforn"> Códigos do fornecedor: aceitar o código de barras das caixas e, se for novo, perguntar a que artigo corresponde (as etiquetas da SYTALMAD funcionam sempre)</label>
         <label class="opcao" id="w-papel" hidden>Ver como <select class="input" id="o-papel"><option value="operador">Operador (armazém)</option><option value="gestor">Gestor</option></select></label>
         <div class="barra"><button class="btn" id="b-demo" hidden>Repor a demonstração</button></div>
       </div>
@@ -334,6 +335,18 @@
   <div class="corpo" id="m-res"></div>
 </div></div>
 
+<!-- Código desconhecido (ex.: caixa do fornecedor): ligar a um artigo. Ver abrirAssociar() em app.js -->
+<div class="modal" id="m-assoc"><div class="caixa">
+  <div class="cab"><b>Código novo: <span id="as-cod"></span></b><span class="esp"></span><button class="btn" data-fechar>Cancelar</button></div>
+  <div class="corpo as-corpo">
+    <p>Este código não está na base de dados. Se é o código do fornecedor de um artigo que já existe, <b>pique a etiqueta do artigo</b> ou procure-o abaixo. A app fica a saber: da próxima vez basta picar a caixa.</p>
+    <label class="campo-f"><span>Quantas unidades vale cada leitura deste código? (ex.: caixa de 50 → 50)</span><input class="input" id="as-un" inputmode="decimal"></label>
+    <input class="input" id="as-busca" placeholder="Procurar o artigo: código ou descrição…" autocomplete="off">
+    <div id="as-res"></div>
+  </div>
+  <div class="pe"><span class="erro" id="as-erro"></span><button class="btn so-gestor" id="as-novo">É um artigo novo</button></div>
+</div></div>
+
 <div class="modal" id="m-copiar"><div class="caixa">
   <div class="cab"><b id="cp-tit"></b><button class="btn" data-fechar>Fechar</button></div>
   <div class="corpo txt">
@@ -361,6 +374,12 @@
     <label class="campo-f larg"><span>Observações</span><input id="ma-obs"></label>
     <label class="opcao"><input type="checkbox" id="ma-je"> Já encomendado</label>
     <label class="opcao so-edit"><input type="checkbox" id="ma-ativo"> Ativo (desmarque para tirar das listas sem apagar o histórico)</label>
+    <div class="larg so-edit ma-cods"><span class="rot">Códigos do fornecedor (caixas que chegam com outro código de barras)</span>
+      <div id="ma-cods"></div>
+      <div class="ma-cb-add"><input class="input" id="ma-cb" data-leitura maxlength="60" placeholder="pique ou escreva o código do fornecedor">
+        <input class="input" id="ma-cb-un" inputmode="decimal" title="Unidades por leitura" aria-label="Unidades por leitura">
+        <button type="button" class="btn" id="ma-cb-add">Acrescentar</button></div>
+    </div>
     <p class="muted larg so-edit" id="ma-info"></p>
   </form>
   <div class="pe"><span class="erro" id="ma-erro"></span><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ma-guardar">Guardar</button></div>

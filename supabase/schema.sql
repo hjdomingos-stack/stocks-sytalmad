@@ -197,6 +197,39 @@ create table if not exists public.encomendas (
 create index if not exists encomendas_criado_idx on public.encomendas (criado_em desc);
 
 -- ---------------------------------------------------------------------
+--  Códigos de barras dos fornecedores: as caixas chegam com o código do
+--  fornecedor (ex.: EAN). Na primeira leitura o operador diz a que artigo
+--  corresponde e quantas unidades vale cada leitura (ex.: caixa de 50).
+--  Daí em diante, picar esse código é o mesmo que picar o artigo.
+-- ---------------------------------------------------------------------
+create table if not exists public.codigos_fornecedor (
+  codigo_barras text primary key,                 -- como a pistola o lê (normalizado no tablet: maiúsculas, sem acentos)
+  artigo        text not null references public.artigos(codigo) on delete cascade on update cascade,
+  unidades      numeric not null default 1 check (unidades > 0),   -- unidades por leitura
+  criado_por    uuid default auth.uid(),
+  criado_em     timestamptz not null default now()
+);
+create index if not exists codigos_fornecedor_artigo_idx on public.codigos_fornecedor (artigo);
+
+-- Quem associou fica registado (não se pode fingir outro) e o código não pode ser o de um artigo.
+create or replace function public.codigos_fornecedor_valida() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then new.criado_por := auth.uid(); new.criado_em := now();
+  else new.criado_por := old.criado_por; new.criado_em := old.criado_em; end if;
+  if left(new.codigo_barras, 1) = '#' then
+    raise exception 'O código % está reservado para os comandos da pistola', new.codigo_barras using errcode = '22023';
+  end if;
+  if exists (select 1 from public.artigos where upper(codigo) = upper(new.codigo_barras)) then
+    raise exception 'O código % já é o código de um artigo', new.codigo_barras using errcode = '23505';
+  end if;
+  return new;
+end $$;
+drop trigger if exists codigos_fornecedor_valida on public.codigos_fornecedor;
+create trigger codigos_fornecedor_valida before insert or update on public.codigos_fornecedor
+  for each row execute function public.codigos_fornecedor_valida();
+
+-- ---------------------------------------------------------------------
 --  Stock calculado (= colunas com fórmulas da folha STOCK)
 -- ---------------------------------------------------------------------
 drop view if exists public.v_movimentos_orfaos, public.v_stock;
@@ -333,6 +366,20 @@ create policy encomendas_ler on public.encomendas for select to authenticated us
 drop policy if exists encomendas_criar on public.encomendas;
 create policy encomendas_criar on public.encomendas for insert to authenticated with check (true);
 
+-- Códigos do fornecedor: todos leem e associam (é à porta que se descobrem);
+-- mudar ou desligar só quem o associou ou um gestor.
+alter table public.codigos_fornecedor enable row level security;
+drop policy if exists codforn_ler on public.codigos_fornecedor;
+create policy codforn_ler on public.codigos_fornecedor for select to authenticated using (true);
+drop policy if exists codforn_criar on public.codigos_fornecedor;
+create policy codforn_criar on public.codigos_fornecedor for insert to authenticated with check (true);
+drop policy if exists codforn_alterar on public.codigos_fornecedor;
+create policy codforn_alterar on public.codigos_fornecedor for update to authenticated
+  using (public.e_gestor() or criado_por = auth.uid()) with check (true);
+drop policy if exists codforn_apagar on public.codigos_fornecedor;
+create policy codforn_apagar on public.codigos_fornecedor for delete to authenticated
+  using (public.e_gestor() or criado_por = auth.uid());
+
 -- "Já encomendado" desliga-se sozinho quando uma entrada põe o stock no mínimo.
 create or replace function public.movimentos_encomenda_chegou() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -351,6 +398,8 @@ revoke all on public.artigos, public.artigos_custos, public.perfis, public.armaz
   public.fornecedores, public.encomendas from anon;
 grant select, insert, update on public.fornecedores to authenticated;
 grant select, insert on public.encomendas to authenticated;
+revoke all on public.codigos_fornecedor from anon;
+grant select, insert, update, delete on public.codigos_fornecedor to authenticated;
 grant select, insert, update, delete on public.artigos, public.artigos_custos, public.armazem_elementos, public.definicoes to authenticated;
 grant select on public.perfis to authenticated;
 grant select, insert, update, delete on public.movimentos to authenticated;

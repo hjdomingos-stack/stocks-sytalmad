@@ -342,6 +342,21 @@ td.acoes .btn{min-height:38px;padding:7px 11px;margin-left:4px}
 .modal .pe .erro{color:var(--erro);font-weight:600;margin-right:auto;align-self:center}
 .modal .cab .esp{flex:1}
 
+/* ---------- códigos do fornecedor (janela "Código novo" e formulário de artigo) ---------- */
+.as-corpo{padding:14px 18px!important;font-size:16px}
+.as-corpo p{margin:0 0 6px}
+.as-corpo #as-busca{width:100%;margin:4px 0 6px}
+.as-corpo #as-un{max-width:160px}
+.ma-cods{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--linha);border-radius:8px}
+.ma-cods .rot{font-size:13px;font-weight:600;color:var(--ink2)}
+.ma-cods .muted{margin:6px 0}
+.lin-cod{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--linha)}
+.lin-cod b{font:700 17px/1.1 var(--disp)}.lin-cod span{color:var(--ink2);flex:1}
+.ma-cb-add{display:flex;gap:8px;margin-top:8px}.ma-cb-add .input{min-width:0}
+.ma-cb-add #ma-cb{flex:1;min-width:0}.ma-cb-add #ma-cb-un{width:90px}
+.art-meta .cf{flex-basis:100%}
+.lnk{background:none;border:0;padding:0 0 0 6px;color:var(--ink2);text-decoration:underline;font:inherit;cursor:pointer}
+
 /* ---------- login / modal / aviso ---------- */
 .ecra-login{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:40;padding:20px}
 .caixa-login{background:var(--papel);border-radius:14px;padding:28px;width:min(420px,100%);display:flex;flex-direction:column;gap:4px;border-top:8px solid var(--amarelo)}

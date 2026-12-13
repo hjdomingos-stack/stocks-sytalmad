@@ -214,9 +214,27 @@ function abrirArtigo(a, codigoNovo = ""){
   $("#ma-loc").innerHTML = `<option value="">Sem localização</option>` + els.map(e => `<option value="${e.id}" ${a?.loc === e.id ? "selected" : ""}>${esc(e.codigo)}${e.rotulo ? " · " + esc(e.rotulo) : ""}</option>`).join("");
   $("#l-forn").innerHTML = [...new Set(DB.artigos.map(x => x.f).filter(Boolean))].sort().map(f => `<option value="${esc(f)}">`).join("");
   $("#ma-info").textContent = a ? `Stock inicial ${fmt(a.qi || 0)} em ${dataPT(a.di) || "—"} · ${a.ns || 0} saídas registadas · última ${dataPT(a.us) || "—"}` : "";
-  $("#ma-erro").textContent = "";
+  $("#ma-erro").textContent = ""; $("#ma-cb").value = ""; $("#ma-cb-un").value = "1";
+  renderCodsArtigo();
   $("#m-artigo").classList.add("on");
   setTimeout(() => (novo && !codigoNovo ? $("#ma-c") : $("#ma-d")).focus(), 50);
+}
+/* Códigos do fornecedor do artigo aberto (ver associarCodigo() em dados.js) */
+function renderCodsArtigo(){
+  if (!artEdit) return;
+  const l = codigosDoArtigo(artEdit.c);
+  $("#ma-cods").innerHTML = l.length ? l.map(x => `<div class="lin-cod"><b>${esc(x.cb)}</b><span>cada leitura = ${fmt(x.un)}</span>
+      <button type="button" class="btn" data-rmcod="${esc(x.cb)}">Desligar</button></div>`).join("")
+    : `<p class="muted">Nenhum. Quando se pica a caixa do fornecedor na receção, a app pergunta a que artigo corresponde e fica aqui.</p>`;
+}
+async function acrescentarCodArtigo(){
+  const txt = $("#ma-cb").value.trim(), ja = CODIGOS.get(chave(txt));
+  $("#ma-erro").textContent = "";
+  try {
+    if (ja && ja.c !== artEdit.c && !await pergunta(`O código ${ja.cb} está ligado ao artigo ${ja.c}. Passar para ${artEdit.c}?`, { sim: "Passar" })) return;
+    associarCodigo(txt, artEdit, num($("#ma-cb-un").value));
+    $("#ma-cb").value = ""; $("#ma-cb-un").value = "1"; renderCodsArtigo(); som("ok");
+  } catch (err){ som("erro"); $("#ma-erro").textContent = err.message || String(err); }
 }
 function validarCodigo(c){
   if (!c) return "Indique o código.";
@@ -225,6 +243,7 @@ function validarCodigo(c){
   if (!/^[\x20-\x7E]+$/.test(k)) return "O código só pode ter letras, números e símbolos simples.";
   const iguais = [...DB.artigos, ...(DB.inativos || [])].filter(a => chave(a.c) === k);
   if (iguais.length) return `Já existe um artigo com este código de barras: ${iguais[0].c}${(DB.inativos || []).includes(iguais[0]) ? " (inativo)" : ""}.`;
+  if (CODIGOS.has(k)) return `Este código é o do fornecedor do artigo ${CODIGOS.get(k).c} (ver Códigos do fornecedor nesse artigo).`;
   return "";
 }
 async function guardarFormArtigo(){
