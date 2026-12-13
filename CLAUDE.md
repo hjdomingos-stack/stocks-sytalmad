@@ -70,6 +70,7 @@ Conceitos-chave:
   - Pedidos por confirmar: o pedido só fica registado quando marcado como enviado; mostra quem o fez.
   - Saída nunca maior do que o stock; Exportar e atribuir localizações só para gestores.
   - Aviso de versão nova da app (barra "Atualizar agora") e pré-visualização dos PDFs dentro da app.
+  - Design "Painel": menu lateral escuro (barra em baixo no telemóvel), título do ecrã no topo (`TITULOS` em `app.js`, `body[data-vista]`), cartões brancos, letra Inter; amarelo só no ativo/ação.
 - **Sempre que o `schema.sql` mudar**: avisar o dono para o correr de novo no SQL Editor do Supabase (é idempotente). O Claude não tem acesso ao Supabase real (sem token); o dono corre o SQL à mão.
 - **Por fazer (dono)**: preencher os fornecedores em Gestão → Fornecedores e a morada de entrega (na janela da encomenda, como gestor); atribuir localizações aos artigos; imprimir etiquetas; testar com a pistola, o tablet e o Outlook reais; apagar no GitHub os ramos antigos já integrados.
 - **Migração final** (quando o Excel estiver atualizado): script de reset (apagar movimentos, histórico e encomendas; manter utilizadores, layout, localizações, fornecedores, definições, códigos do fornecedor) e nova carga a partir do Excel. Preparar num ramo e testar no Supabase falso antes.

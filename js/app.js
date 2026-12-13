@@ -465,14 +465,21 @@ function aplicarPapel(){
   document.body.classList.toggle("gestor", D.gestor);
   if (!D.gestor){ if (Mapa.editar){ Mapa.editar = false; if (vista === "mapa"){ Mapa.render(); Mapa.painel(); } } if (["gestao", "exportar"].includes(vista)) irPara("picar"); }
 }
+/* Título e subtítulo de cada separador (no topo do ecrã) */
+const TITULOS = {
+  picar: ["Picar", "Pique o código de barras do artigo"], mapa: ["Mapa", "Onde está cada artigo no armazém"],
+  movs: ["Movimentos", "Entradas e saídas registadas"], etiquetas: ["Etiquetas", "Etiquetas dos artigos e folha de comandos"],
+  encomendas: ["Encomendas", "Artigos abaixo do mínimo e pedidos aos fornecedores"], gestao: ["Gestão", "Artigos, fornecedores, pedidos e análises"],
+  exportar: ["Exportar", "Plano B: continuar no Excel"], config: ["Definições", "Ligação, opções do tablet e teste da pistola"] };
 async function irPara(v){
   if (["gestao", "exportar"].includes(v) && !D.gestor) return toast("Só para gestores", true);
   if (vista === "mapa" && v !== "mapa"){
     if (LAYOUT._sujo && !await pergunta("O layout tem alterações por guardar. Sair mesmo assim? Ficam neste tablet até carregar em Guardar.", { sim: "Sair" })) return;
     Mapa.atribuir = null;
   }
-  vista = v;
+  vista = v; document.body.dataset.vista = v;
   $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.vista === v));
+  const t = TITULOS[v] || ["", ""]; $("#tit-vista").textContent = t[0]; $("#sub-vista").textContent = t[1];
   $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "picar") render();
   if (v === "movs") renderMovs();
