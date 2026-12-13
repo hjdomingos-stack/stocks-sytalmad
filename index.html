@@ -430,6 +430,7 @@
 
 <div class="modal" id="m-enc"><div class="caixa larga">
   <div class="cab"><b id="me-tit">Encomenda</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <div class="me-ped" id="me-ped" hidden></div>
   <div class="corpo me-corpo">
     <div class="me-para">
       <label class="campo-f"><span>Para (email do fornecedor)</span><input id="me-email" type="email" placeholder="encomendas@fornecedor.pt" autocomplete="off"></label>
@@ -448,7 +449,7 @@
       </div>
       <p class="muted">Os dados do fornecedor ficam guardados para as próximas encomendas.</p>
     </details>
-    <p class="muted nota">Indique a quantidade a encomendar de cada artigo. Só entram no pedido os artigos marcados. Ao enviar, a app dá um número ao pedido (ex.: A202612001) e junta o PDF ao email.</p>
+    <p class="muted nota">Indique a quantidade a encomendar de cada artigo. Só entram no pedido os artigos marcados. Ao enviar, a app dá um número ao pedido (ex.: A202612001) e junta o PDF ao email. O pedido só fica registado depois de marcado como enviado.</p>
     <div class="scroll"><table class="me-tab" id="me-tab"></table></div>
     <div class="me-add"><input class="input" id="me-busca" placeholder="Acrescentar outro artigo a esta encomenda (código ou descrição)…" autocomplete="off"><div id="me-res"></div></div>
     <details class="me-prev"><summary>Ver e editar o texto do email</summary>

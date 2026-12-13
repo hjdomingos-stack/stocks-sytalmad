@@ -3,10 +3,11 @@
    ENCOMENDAS (todos os perfis) e GESTÃO (só gestores)
    - Encomendas: artigos com stock abaixo do mínimo, por fornecedor; procurar
      qualquer artigo; marcar "encomendado"; pedido de encomenda numerado em
-     PDF (js/pedido-pdf.js) enviado por email (Outlook).
+     PDF (js/pedido-pdf.js) enviado por email (Outlook). O pedido fica "por
+     confirmar" até alguém o marcar como enviado (ou o anular).
    - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
    - Gestão → Fornecedores: email, NIF, morada, telefone (pré-preenchem o email e o PDF).
-   - Gestão → Pedidos: pedidos de encomenda criados (nº, fornecedor, artigos); voltar a gerar o PDF.
+   - Gestão → Pedidos: pedidos enviados e por confirmar (nº, fornecedor, artigos); voltar a gerar o PDF.
    - Gestão → Análises: indicadores como a folha PAINEL do Excel.
    Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
    artigos_custos só é legível por gestores, por isso para operadores vem 0.
@@ -44,7 +45,7 @@ function renderEncomendas(){
   const grupos = new Map();
   for (const x of ver){ const f = x.a.f || "(sem fornecedor)"; if (!grupos.has(f)) grupos.set(f, []); grupos.get(f).push(x); }
   const ord = [...grupos].sort((A, B) => B[1].length - A[1].length || A[0].localeCompare(B[0], "pt"));
-  $("#g-enc-lista").innerHTML = (!ver.length ? `<div class="vazio-tab">${q ? "Nenhum artigo desta lista corresponde à pesquisa." : G.enc === "ja" ? "Nada marcado como encomendado." : "Nenhum artigo abaixo do stock mínimo."}</div>` :
+  $("#g-enc-lista").innerHTML = pedidosPorConfirmar() + (!ver.length ? `<div class="vazio-tab">${q ? "Nenhum artigo desta lista corresponde à pesquisa." : G.enc === "ja" ? "Nada marcado como encomendado." : "Nenhum artigo abaixo do stock mínimo."}</div>` :
     ord.map(([f, xs]) => { const nPor = xs.filter(x => !x.a.je).length; return `<div class="forn">
       <div class="forn-cab"><h2>${esc(f)}</h2><span class="muted">${xs.length} ${xs.length === 1 ? "artigo" : "artigos"}${ges ? " · " + euro(xs.reduce((t, x) => t + (x.a.je ? 0 : x.valor), 0)) : ""}</span>
         <span class="esp"></span>
@@ -66,6 +67,22 @@ function renderEncomendas(){
     ${semMin ? `${semMin} artigos não têm stock mínimo e nunca aparecem aqui${D.gestor ? ' (defina-o em Gestão → Artigos → "Sem mínimo")' : ""}.` : ""}`;
   contarEncomendar();
 }
+/* Pedidos com número cujo envio ainda ninguém confirmou (aparecem no topo das Encomendas, para todos) */
+function pedidosPorConfirmar(){
+  const l = (DB.encomendas || []).map((e, i) => ({ e, i })).filter(({ e }) => !pedEnviado(e));
+  if (!l.length) return "";
+  return `<div class="forn por-confirmar"><div class="forn-cab"><h2>Pedidos por confirmar</h2>
+      <span class="muted">têm número mas ninguém confirmou que foram enviados; só contam depois de marcados como enviados</span></div>
+    <div class="scroll"><table><tr><th>Nº pedido</th><th>Data</th><th>Fornecedor</th><th>Artigos</th><th></th></tr>
+    ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero)}</td><td>${dataPT((e.data || "").slice(0, 10))}</td><td>${esc(e.forn)}</td>
+      <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
+      <td class="ped-acoes">${botoesPedido(e, i)}</td></tr>`).join("")}
+    </table></div></div>`;
+}
+/* Botões de um pedido: Ver e PDF; se está por confirmar, também "Enviado" e "Anular" */
+const botoesPedido = (e, i) => `<button class="btn" data-gpedver="${i}"><svg class="ic"><use href="#i-lupa"/></svg>Ver</button>
+  <button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` + (pedEnviado(e) ? "" :
+  `<button class="btn" data-pedanul="${esc(e.cid)}">Anular</button><button class="btn pri" data-pedok="${esc(e.cid)}">Enviado</button>`);
 /* Pesquisa no separador Encomendas: artigos que não estão abaixo do mínimo também se podem encomendar */
 function outrosArtigosEnc(q, naLista){
   const r = filtrar(q).filter(a => !naLista.has(a)).slice(0, 30);
@@ -103,7 +120,7 @@ function abrirEncomenda(forn, foco){
   $("#me-dados").open = !fd.morada || !DB.defEnc?.destino;
   $("#me-assin").value = LS.get("sy_enc_assin", "Com os melhores cumprimentos,\nSYTALMAD");
   $("#me-busca").value = ""; $("#me-res").innerHTML = ""; $("#me-erro").textContent = "";
-  renderEncTab(); atualizarEmail(true);
+  renderEncTab(); atualizarEmail(true); renderEstadoPedido();
   $("#m-enc").classList.add("on");
   setTimeout(() => { const q = $(`#me-tab input[data-meqt="${foco ? 0 : 0}"]`); if (!fd.email && !foco) $("#me-email").focus(); else if (q){ q.focus(); q.select(); } }, 60);
 }
@@ -133,10 +150,46 @@ function atualizarEmail(forcar){
   ENC.editado = false;
 }
 const SEM_NUMERO = "(dado ao enviar)";
-/* Põe o número do pedido no assunto e no texto (mesmo que tenham sido editados à mão) */
-function poeNumero(numero){
+/* Põe o número do pedido no assunto e no texto (mesmo que tenham sido editados à mão);
+   tirar = true faz o contrário (o pedido foi anulado) */
+function poeNumero(numero, tirar){
   if (!ENC.editado) return atualizarEmail(true);
-  for (const id of ["#me-assunto", "#me-corpo"]) $(id).value = $(id).value.split(SEM_NUMERO).join(numero);
+  for (const id of ["#me-assunto", "#me-corpo"]) $(id).value = tirar ? $(id).value.split(numero).join(SEM_NUMERO) : $(id).value.split(SEM_NUMERO).join(numero);
+}
+/* Barra no topo da janela quando já há um pedido com número por confirmar */
+function renderEstadoPedido(){
+  const p = ENC?.pedido, el = $("#me-ped");
+  el.hidden = !(p && p.estado === "pendente");
+  if (!el.hidden) el.innerHTML = `<span><b>Pedido Nº ${esc(p.numero)}</b> por confirmar: só fica registado depois de marcado como enviado.</span><span class="esp"></span>
+    <button class="btn" id="me-anular">Não enviei · anular</button><button class="btn pri" id="me-enviado">Já enviei · marcar como enviado</button>`;
+}
+/* Marcar como enviado / anular (da janela, da lista "Por confirmar" ou de Gestão → Pedidos) */
+async function marcarPedidoEnviado(e){
+  await confirmarPedido(e);
+  const arts = e.linhas.map(l => artigoPorCodigo(l.codigo)).filter(Boolean);
+  if (arts.length) await marcarEncomendado(arts, true).catch(err => { console.warn(err); toast(err.message, true); });
+  som("ok"); toast(`✓ Pedido Nº ${e.numero} a ${e.forn} registado como enviado`);
+  renderPedidosVista();
+}
+async function anularPedidoPerg(e){
+  if (!await pergunta(`Anular o pedido Nº ${e.numero} a ${e.forn}? Faça-o só se não o enviou ao fornecedor: o pedido é apagado e não fica registado.`,
+      { sim: "Anular pedido", nao: "Voltar" })) return false;
+  await anularPedido(e);
+  toast(`Pedido Nº ${e.numero} anulado`); renderPedidosVista();
+  return true;
+}
+function renderPedidosVista(){
+  if (vista === "encomendas") renderEncomendas();
+  else if (vista === "gestao" && G.aba === "pedidos") renderGPedidos();
+}
+async function enviadoNaJanela(){
+  const p = ENC.pedido; await marcarPedidoEnviado(p);
+  $("#m-enc").classList.remove("on");
+}
+async function anularNaJanela(){
+  const p = ENC.pedido;
+  if (!await anularPedidoPerg(p)) return;
+  ENC.pedido = null; ENC.pedidoAss = null; poeNumero(p.numero, true); renderEstadoPedido();
 }
 function validarEnc(){
   const ls = linhasEnc();
@@ -170,14 +223,13 @@ async function enviarEncomenda(como){
     let enviado;
     if (como === "pdf"){ baixarBlob(nome, pdf); enviado = true; }
     else enviado = await abrirEmail({ numero: ped.numero, email, cc, assunto: $("#me-assunto").value, corpo: $("#me-corpo").value, pdf, nome });
-    if (!enviado){ toast(`O pedido Nº ${ped.numero} ficou criado mas não foi enviado. Pode voltar a carregar em Enviar.`); return; }
-    const forn = ENC.forn;
-    if (await pergunta(`Pedido Nº ${ped.numero}. Depois de o enviar ao fornecedor, marque os ${ls.length} ${ls.length === 1 ? "artigo" : "artigos"} como encomendados.`,
-        { sim: "Enviei · marcar como encomendado", nao: "Ainda não enviei" })){
-      await marcarEncomendado(ls.map(l => l.a), true);
-      $("#m-enc").classList.remove("on"); som("ok"); toast(`✓ Pedido Nº ${ped.numero} a ${forn} registado`);
-      if (vista === "encomendas") renderEncomendas();
-    }
+    renderEstadoPedido();
+    if (!enviado){ toast(`O pedido Nº ${ped.numero} não foi enviado. Pode voltar a carregar em Enviar.`); return; }
+    // o pedido só fica registado quando alguém confirma que o email saiu
+    if (await pergunta(`Pedido Nº ${ped.numero}: ${como === "pdf" ? "envie o PDF ao fornecedor" : "envie o email no Outlook"} e depois confirme aqui. ` +
+        `Só fica registado (e os ${ls.length} ${ls.length === 1 ? "artigo fica" : "artigos ficam"} como encomendados) depois de marcado como enviado.`,
+        { sim: "Já enviei · marcar como enviado", nao: "Ainda não" })) await enviadoNaJanela();
+    else toast(`Pedido Nº ${ped.numero} por confirmar. Quando o enviar, carregue em "Já enviei" (aqui ou em Encomendas → Por confirmar).`);
   } catch (err){ som("erro"); $("#me-erro").textContent = err.message || String(err); }
   finally { botoes.forEach(b => { b.disabled = false; }); }
 }
@@ -186,21 +238,29 @@ async function preVisualizarEncomenda(){
   $("#me-erro").textContent = "";
   try {
     const { ls, email } = validarEnc();
-    const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim() };
+    const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim(), dpdf: dadosPdf() };
     const mesmo = ENC.pedido && ENC.pedidoAss === JSON.stringify([ls.map(l => [l.a.c, l.qt]), extra, email]);
-    const ped = mesmo ? ENC.pedido : { numero: "(a atribuir)", data: new Date().toISOString(), ...extra,
+    // se já há um pedido por confirmar nesta janela, a pré-visualização mostra o número dele (vai mantê-lo)
+    const ped = mesmo ? ENC.pedido : { numero: ENC.pedido?.estado === "pendente" ? ENC.pedido.numero : "(a atribuir)", data: new Date().toISOString(), ...extra,
       linhas: ls.map(l => ({ codigo: l.a.c, descricao: l.a.d, unidade: l.a.u || "", quantidade: l.qt })) };
-    await verPdf(await gerarPdf(ped), mesmo ? `Pedido Nº ${ped.numero}` : "Pré-visualização do pedido (o número é dado ao enviar)");
+    await verPdf(await gerarPdf(ped), ped.numero !== "(a atribuir)" ? `Pedido Nº ${ped.numero}` : "Pré-visualização do pedido (o número é dado ao enviar)");
   } catch (err){ som("erro"); $("#me-erro").textContent = err.message || String(err); }
 }
-/* Cria o pedido (número) ou reaproveita o já criado nesta janela, se as linhas e os dados não mudaram */
+/* Cria o pedido (número, por confirmar) ou reaproveita o desta janela: se nada mudou usa-o tal como
+   está; se mudou alguma coisa e ainda não foi enviado, muda-o mantendo o mesmo número. */
 async function obterPedido(ls, email){
-  const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim() };
+  const extra = { prazo: $("#me-prazo").value, ref: $("#me-ref").value.trim(), obs: $("#me-obs").value.trim(), dpdf: dadosPdf() };
   const ass = JSON.stringify([ls.map(l => [l.a.c, l.qt]), extra, email]);
-  if (ENC.pedido && ENC.pedidoAss === ass) return ENC.pedido;
-  ENC.pedido = await criarPedido(ENC.forn, email, ls, extra); ENC.pedidoAss = ass;
+  const p = ENC.pedido;
+  if (p && p.estado === "pendente"){
+    if (ENC.pedidoAss !== ass) await alterarPedido(p, email, ls, extra);
+  } else ENC.pedido = await criarPedido(ENC.forn, email, ls, extra);
+  ENC.pedidoAss = ass;
   return ENC.pedido;
 }
+/* Dados do fornecedor e morada de entrega tal como vão no PDF (guardam-se com o pedido) */
+const dadosPdf = () => ({ destino: $("#me-destino").value.trim(),
+  forn: { nif: $("#me-nif").value.trim(), morada: $("#me-morada").value.trim(), localidade: $("#me-local").value.trim(), telefone: $("#me-tel").value.trim() } });
 function gerarPdf(ped){
   return pdfPedido({ numero: ped.numero, data: ped.data, prazo: ped.prazo, ref: ped.ref, obs: ped.obs, destino: $("#me-destino").value, linhas: ped.linhas,
     forn: { nome: ENC.forn === SEM_FORN ? "" : ENC.forn, morada: $("#me-morada").value.trim(), localidade: $("#me-local").value.trim(),
@@ -347,23 +407,25 @@ async function guardarFormForn(){
 function renderGPedidos(){
   const q = chave($("#g-ped-busca").value.trim()), todos = DB.encomendas || [];
   const l = todos.map((e, i) => ({ e, i })).filter(({ e }) => !q || chave([e.numero, e.forn, ...e.linhas.map(x => x.codigo + " " + x.descricao)].join(" ")).includes(q));
-  $("#g-ped-info").textContent = `${todos.length} pedidos`;
+  const nPend = todos.filter(e => !pedEnviado(e)).length;
+  $("#g-ped-info").textContent = `${todos.length - nPend} pedidos enviados${nPend ? ` · ${nPend} por confirmar` : ""}`;
   $("#g-ped-tab").innerHTML = !l.length ? `<div class="vazio-tab">${q ? "Nenhum pedido corresponde à pesquisa." : "Ainda não há pedidos."}</div>` :
-    `<table class="t-art"><tr><th>Nº pedido</th><th>Data</th><th>Fornecedor</th><th>Email</th><th>Artigos</th><th>Prazo</th><th></th></tr>
-    ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero || "—")}</td><td>${dataPT((e.data || "").slice(0, 10))}</td><td>${esc(e.forn)}</td>
-      <td class="muted">${esc(e.email || "")}</td>
+    `<table class="t-art"><tr><th>Nº pedido</th><th>Estado</th><th>Fornecedor</th><th>Email</th><th>Artigos</th><th>Prazo</th><th></th></tr>
+    ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero || "—")}</td>
+      <td>${pedEnviado(e) ? `Enviado ${dataPT((e.enviado || e.data || "").slice(0, 10))}` : `<span class="est est-ENCOMENDAR">por confirmar</span> <span class="muted">${dataPT((e.data || "").slice(0, 10))}</span>`}</td>
+      <td>${esc(e.forn)}</td><td class="muted">${esc(e.email || "")}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
       <td>${dataPT(e.prazo)}</td>
-      <td class="ped-acoes">${e.numero ? `<button class="btn" data-gpedver="${i}"><svg class="ic"><use href="#i-lupa"/></svg>Ver</button>
-        <button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` : ""}</td></tr>`).join("")}</table>`;
+      <td class="ped-acoes">${e.numero ? botoesPedido(e, i) : ""}</td></tr>`).join("")}</table>`;
 }
-/* Volta a gerar o PDF de um pedido já criado (com os dados atuais do fornecedor e da morada de entrega).
+/* Volta a gerar o PDF de um pedido já criado. Usa os dados do fornecedor e a morada de entrega
+   guardados com o pedido (como saíram no PDF); nos pedidos antigos, sem essa cópia, usa os atuais.
    ver = true: mostra-o na app em vez de o descarregar. */
 async function pdfDoPedido(e, ver){
-  const f = (DB.fornecedores || {})[e.forn] || {};
-  const blob = await pdfPedido({ numero: e.numero, data: e.data, prazo: e.prazo, ref: e.ref, obs: e.obs, destino: DB.defEnc?.destino || "", linhas: e.linhas,
-    forn: { ...f, nome: e.forn === SEM_FORN ? "" : e.forn, email: e.email || f.email } });
-  if (ver) return verPdf(blob, `Pedido Nº ${e.numero}`);
+  const f = (DB.fornecedores || {})[e.forn] || {}, c = e.dpdf || {};
+  const blob = await pdfPedido({ numero: e.numero, data: e.data, prazo: e.prazo, ref: e.ref, obs: e.obs, destino: c.destino ?? (DB.defEnc?.destino || ""), linhas: e.linhas,
+    forn: { ...(c.forn || f), nome: e.forn === SEM_FORN ? "" : e.forn, email: e.email || f.email } });
+  if (ver) return verPdf(blob, `Pedido Nº ${e.numero}${pedEnviado(e) ? "" : " (por confirmar)"}`);
   baixarBlob(`Pedido_${e.numero}.pdf`, blob);
 }
 const COLS_ART = [
