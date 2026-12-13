@@ -274,8 +274,8 @@ th.n{text-align:right}
 body:not(.gestor) .so-gestor{display:none!important}
 .cadeado{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-weight:600;font-size:14px}
 .t-art th button{font:inherit;color:inherit;padding:0;white-space:nowrap}
-tr[data-gart]{cursor:pointer}
-tr[data-gart]:hover td{background:#fffbe6}
+tr[data-gart],tr[data-gforn]{cursor:pointer}
+tr[data-gart]:hover td,tr[data-gforn]:hover td{background:#fffbe6}
 .est{display:inline-block;font:700 12px/1 var(--txt);padding:4px 7px;border-radius:5px;white-space:nowrap;background:#e9efe9;color:#1d5e36}
 .est-NEGATIVO{background:#fdecea;color:var(--erro)}
 .est-ENCOMENDAR{background:var(--saida-s);color:#9a3412}

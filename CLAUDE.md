@@ -21,7 +21,7 @@ App web (estática, sem build) para o tablet do armazém de uma fábrica: picar 
 | `js/dados.js` | **toda** a leitura/escrita: Supabase, cópia local, fila offline (`MOVS`), `sincronizar()`, `carregarServidor()`, gravar artigos, encomendas, correção de movimentos |
 | `js/app.js` | pistola (keydown global), ecrã Picar, etiquetas, exportar, definições, teste da pistola, navegação `irPara()`, cliques (delegação num único listener), arranque |
 | `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
-| `js/gestao.js` | Encomendas (todos): pesquisa, pedido numerado, envio (partilha no Android/iPad, `.eml` no Windows); Gestão (artigos, análises; só gestor) |
+| `js/gestao.js` | Encomendas (todos): pesquisa, pedido numerado, envio (partilha no Android/iPad, `.eml` no Windows); Gestão (artigos, fornecedores, pedidos, análises; só gestor) |
 | `js/pedido-pdf.js` | PDF do pedido de encomenda (jsPDF em `vendor/`, carregado a pedido; logótipo em `img/`) |
 | `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
 | `js/layout-armazem.js` | layout real do armazém (fonte única: demonstração + `supabase/layout_armazem.sql`) |

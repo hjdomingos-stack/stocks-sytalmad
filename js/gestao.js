@@ -5,6 +5,8 @@
      qualquer artigo; marcar "encomendado"; pedido de encomenda numerado em
      PDF (js/pedido-pdf.js) enviado por email (Outlook).
    - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
+   - Gestão → Fornecedores: email, NIF, morada, telefone (pré-preenchem o email e o PDF).
+   - Gestão → Pedidos: pedidos de encomenda criados (nº, fornecedor, artigos); voltar a gerar o PDF.
    - Gestão → Análises: indicadores como a folha PAINEL do Excel.
    Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
    artigos_custos só é legível por gestores, por isso para operadores vem 0.
@@ -266,7 +268,88 @@ function renderGestao(){
   if (!D.gestor) return irPara("picar");
   $$("[data-gaba]").forEach(b => b.classList.toggle("on", b.dataset.gaba === G.aba));
   $$(".g-aba").forEach(s => { s.hidden = s.id !== "g-" + G.aba; });
-  if (G.aba === "artigos") renderGArtigos(); else renderAnalises();
+  if (G.aba === "artigos") renderGArtigos();
+  else if (G.aba === "fornecedores") renderGFornecedores();
+  else if (G.aba === "pedidos") renderGPedidos();
+  else renderAnalises();
+}
+
+/* ---------------------------------------------------------------------
+   Gestão · Fornecedores
+   A lista junta os nomes que aparecem no campo Fornecedor dos artigos com os
+   que já têm ficha (tabela fornecedores). A ficha pré-preenche a encomenda.
+   --------------------------------------------------------------------- */
+function listaFornecedores(){
+  const n = new Map();
+  for (const a of DB.artigos) if (a.f) n.set(a.f, (n.get(a.f) || 0) + 1);
+  for (const nome of Object.keys(DB.fornecedores || {})) if (!n.has(nome)) n.set(nome, 0);
+  return [...n].map(([nome, artigos]) => ({ nome, artigos, ...((DB.fornecedores || {})[nome] || {}) }))
+    .sort((x, y) => x.nome.localeCompare(y.nome, "pt"));
+}
+function renderGFornecedores(){
+  const q = chave($("#g-forn-busca").value.trim()), todos = listaFornecedores();
+  const l = q ? todos.filter(f => chave([f.nome, f.email, f.nif, f.localidade].join(" ")).includes(q)) : todos;
+  const semDados = todos.filter(f => !f.email || !f.morada).length;
+  $("#g-forn-info").textContent = `${todos.length} fornecedores${semDados ? ` · ${semDados} com dados por preencher` : ""}`;
+  $("#g-forn-tab").innerHTML = !l.length ? `<div class="vazio-tab">Nenhum fornecedor.</div>` :
+    `<table class="t-art"><tr><th>Fornecedor</th><th>Email</th><th>NIF</th><th>Telefone</th><th>Morada</th><th class="n">Artigos</th><th></th></tr>
+    ${l.map(f => `<tr data-gforn="${esc(f.nome)}"><td><b>${esc(f.nome)}</b></td><td>${esc(f.email || "")}</td><td>${esc(f.nif || "")}</td><td>${esc(f.telefone || "")}</td>
+      <td class="muted">${esc([f.morada, f.localidade].filter(Boolean).join(", "))}</td><td class="n">${f.artigos}</td>
+      <td>${!f.email || !f.morada ? `<span class="est est-ENCOMENDAR">por preencher</span>` : ""}</td></tr>`).join("")}</table>`;
+}
+let fornEdit = null;      // nome do fornecedor aberto (null = novo)
+function abrirFornecedor(nome){
+  fornEdit = nome; const f = nome ? listaFornecedores().find(x => x.nome === nome) || { nome } : {};
+  $("#mf-tit").textContent = nome ? "Fornecedor " + nome : "Novo fornecedor";
+  $("#mf-nome").value = nome || ""; $("#mf-nome").readOnly = !!nome;
+  $("#mf-aviso").textContent = nome ? "O nome não se muda aqui: é o que está nos artigos (mude-o em Gestão → Artigos)." : "";
+  const v = (id, x) => { $(id).value = x || ""; };
+  v("#mf-email", f.email); v("#mf-cc", f.cc); v("#mf-nif", f.nif); v("#mf-tel", f.telefone); v("#mf-morada", f.morada); v("#mf-local", f.localidade);
+  $("#mf-info").textContent = nome ? `${f.artigos || 0} artigos com este fornecedor.` : "";
+  $("#mf-erro").textContent = "";
+  $("#m-forn").classList.add("on");
+  setTimeout(() => (nome ? $("#mf-email") : $("#mf-nome")).focus(), 50);
+}
+async function guardarFormForn(){
+  $("#mf-erro").textContent = "";
+  try {
+    const nome = $("#mf-nome").value.trim();
+    if (!nome) throw new Error("Indique o nome do fornecedor.");
+    if (!fornEdit && listaFornecedores().some(f => chave(f.nome) === chave(nome))) throw new Error("Já existe um fornecedor com este nome.");
+    const ok = e => !e || e.split(/[;,]\s*/).every(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    const dados = { email: $("#mf-email").value, cc: $("#mf-cc").value, nif: $("#mf-nif").value, telefone: $("#mf-tel").value,
+      morada: $("#mf-morada").value, localidade: $("#mf-local").value };
+    if (!ok(dados.email.trim()) || !ok(dados.cc.trim())) throw new Error("Email inválido.");
+    precisaLigacao();
+    $("#mf-guardar").disabled = true;
+    await guardarFornecedor(nome, dados);
+    $("#m-forn").classList.remove("on"); som("ok"); toast("✓ Fornecedor guardado: " + nome);
+    renderGFornecedores();
+  } catch (err){ som("erro"); $("#mf-erro").textContent = err.message || String(err); }
+  finally { $("#mf-guardar").disabled = false; }
+}
+
+/* ---------------------------------------------------------------------
+   Gestão · Pedidos de encomenda (os últimos 300; o número vem da base de dados)
+   --------------------------------------------------------------------- */
+function renderGPedidos(){
+  const q = chave($("#g-ped-busca").value.trim()), todos = DB.encomendas || [];
+  const l = todos.map((e, i) => ({ e, i })).filter(({ e }) => !q || chave([e.numero, e.forn, ...e.linhas.map(x => x.codigo + " " + x.descricao)].join(" ")).includes(q));
+  $("#g-ped-info").textContent = `${todos.length} pedidos`;
+  $("#g-ped-tab").innerHTML = !l.length ? `<div class="vazio-tab">${q ? "Nenhum pedido corresponde à pesquisa." : "Ainda não há pedidos."}</div>` :
+    `<table class="t-art"><tr><th>Nº pedido</th><th>Data</th><th>Fornecedor</th><th>Email</th><th>Artigos</th><th>Prazo</th><th></th></tr>
+    ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero || "—")}</td><td>${dataPT((e.data || "").slice(0, 10))}</td><td>${esc(e.forn)}</td>
+      <td class="muted">${esc(e.email || "")}</td>
+      <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
+      <td>${dataPT(e.prazo)}</td>
+      <td>${e.numero ? `<button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` : ""}</td></tr>`).join("")}</table>`;
+}
+/* Volta a gerar o PDF de um pedido já criado (com os dados atuais do fornecedor e da morada de entrega) */
+async function pdfDoPedido(e){
+  const f = (DB.fornecedores || {})[e.forn] || {};
+  const blob = await pdfPedido({ numero: e.numero, data: e.data, prazo: e.prazo, ref: e.ref, obs: e.obs, destino: DB.defEnc?.destino || "", linhas: e.linhas,
+    forn: { ...f, nome: e.forn === SEM_FORN ? "" : e.forn, email: e.email || f.email } });
+  baixarBlob(`Pedido_${e.numero}.pdf`, blob);
 }
 const COLS_ART = [
   ["c", "Código"], ["d", "Descrição"], ["f", "Fornecedor"], ["loc", "Local"], ["s", "Stock", 1], ["m", "Mín.", 1], ["e", "Estado"],

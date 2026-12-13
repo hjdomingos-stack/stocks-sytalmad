@@ -63,6 +63,9 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 
 **Gestão** (gestor).
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
+- *Fornecedores*: todos os fornecedores dos artigos (e os criados aqui), com email, Cc, NIF, telefone e morada. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os que não têm email ou morada aparecem como "por preencher".
+- *Pedidos*: os pedidos de encomenda criados (nº, data, fornecedor, artigos, prazo), com pesquisa e um botão para voltar a gerar o PDF.
+- Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos).
 - *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
 
 ## Perfis e permissões
@@ -75,7 +78,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Atribuir localizações no mapa | ✓ | ✓ |
 | Desenhar o layout do armazém | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
-| Dados do fornecedor (NIF, morada…) nos pedidos | ✓ | ✓ |
+| Dados do fornecedor (NIF, morada…) nos pedidos | ✓ (na encomenda) | ✓ (e em Gestão → Fornecedores) |
 | Morada de entrega (DESTINO) dos pedidos | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
 | Desligar / mudar esse código | quem o ligou | ✓ |

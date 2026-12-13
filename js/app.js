@@ -477,7 +477,7 @@ async function irPara(v){
 }
 
 document.addEventListener("click", async e => {
-  const b = e.target.closest("button,[data-fechar],[data-gart]"); if (!b) return;
+  const b = e.target.closest("button,[data-fechar],[data-gart],[data-gforn]"); if (!b) return;
   const d = b.dataset;
   if (!b.closest(".modal, #mapa-painel")) b.blur();
   try {
@@ -503,6 +503,8 @@ document.addEventListener("click", async e => {
     else if (d.gord){ if (G.ord === d.gord) G.desc = !G.desc; else { G.ord = d.gord; G.desc = COLS_ART.find(c => c[0] === d.gord)?.[2] === 1; } renderGArtigos(); }
     else if (d.gart){ const a = artigoPorCodigo(d.gart); if (a) abrirArtigo(a); }
     else if (d.criar) abrirArtigo(null, d.criar);
+    else if (d.gforn) abrirFornecedor(d.gforn);
+    else if (d.gped) await pdfDoPedido(DB.encomendas[+d.gped]);
     else if (d.je){ const a = artigoPorCodigo(d.je); await marcarEncomendado([a], !a.je); renderEncomendas(); toast(a.je ? `✓ ${a.c} marcado como encomendado` : `${a.c} volta a "por encomendar"`); }
     else if (d.encmarca){ const l = listaEncomendar().filter(x => !x.a.je && (x.a.f || "(sem fornecedor)") === d.encmarca).map(x => x.a);
       if (await pergunta(`Marcar ${l.length} ${l.length === 1 ? "artigo" : "artigos"} de ${d.encmarca} como encomendados?`, { sim: "Marcar" })){ await marcarEncomendado(l, true); renderEncomendas(); toast("✓ Marcados como encomendados"); } }
@@ -530,6 +532,8 @@ document.addEventListener("click", async e => {
       case "b-imprimir": imprimir(); break;
       case "b-imprimir-cmd": imprimir("comandos"); break;
       case "g-novo": abrirArtigo(null); break;
+      case "g-forn-novo": abrirFornecedor(null); break;
+      case "mf-guardar": await guardarFormForn(); break;
       case "mm-guardar": guardarCorrecao(false); break;
       case "mm-anular": guardarCorrecao(true); break;
       case "me-outlook": enviarEncomenda("outlook"); break;
@@ -590,6 +594,10 @@ $("#mm-c").addEventListener("input", mostrarDescMov);
 $("#f-mov").addEventListener("submit", e => { e.preventDefault(); guardarCorrecao(false); });
 $("#g-busca").addEventListener("input", () => renderGArtigos());
 $("#g-enc-busca").addEventListener("input", () => renderEncomendas());
+$("#g-forn-busca").addEventListener("input", () => renderGFornecedores());
+$("#g-ped-busca").addEventListener("input", () => renderGPedidos());
+$("#f-forn").addEventListener("submit", e => { e.preventDefault(); guardarFormForn(); });
+$("#f-forn").addEventListener("input", () => { $("#mf-erro").textContent = ""; });
 $("#m-enc").addEventListener("input", e => {
   const t = e.target, d = t.dataset;
   if (d.meqt !== undefined){ ENC.linhas[+d.meqt].qt = t.value; if (num(t.value) > 0 && !ENC.linhas[+d.meqt].sel){ ENC.linhas[+d.meqt].sel = true; t.closest("tr").classList.remove("fora"); t.closest("tr").querySelector("[data-mesel]").checked = true; } atualizarEmail(); }
