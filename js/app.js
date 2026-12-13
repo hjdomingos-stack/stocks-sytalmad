@@ -16,14 +16,14 @@
 
    Estado principal deste ficheiro:
      CTX   contexto da picagem (modo ESCOLHER/ENTRADA/SAIDA, guia, obra, subtipo)
-     OPC   opções do tablet (Definições)
+     OPC   opções do tablet (Definições); OPC.codforn liga/desliga os códigos do fornecedor
      pend  artigo picado à espera de confirmação { art, qt, novo, cf }
            (cf = código do fornecedor com que foi picado, se foi o caso)
      ASSOC código desconhecido à espera de ser ligado a um artigo (janela m-assoc)
      vista separador visível ("picar", "mapa", "movs", ...)
    ===================================================================== */
 let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
-let OPC = Object.assign({ auto: true, som: true, neg: true, rajada: 50 }, LS.get("sy_opc", {}));
+let OPC = Object.assign({ auto: true, som: true, neg: true, codforn: true, rajada: 50 }, LS.get("sy_opc", {}));
 let pend = null;            // artigo a ser picado: { art, qt, novo, cf } (novo = a próxima tecla substitui a quantidade)
 let ASSOC = null;           // { txt } código lido que não existe: o operador escolhe o artigo
 let vista = "picar", copiarLista = [];
@@ -84,10 +84,11 @@ function lido(txt){
   if (k.startsWith("#")) return comando(k);
   const lista = INDICE.get(k);
   if (!lista){
-    const cf = CODIGOS.get(k), a = cf && DB.artigos.find(x => x.c === cf.c);
+    // Códigos do fornecedor (opção em Definições). Desligada: fica como antes, só as nossas etiquetas.
+    const cf = OPC.codforn && CODIGOS.get(k), a = cf && DB.artigos.find(x => x.c === cf.c);
     if (a) return escolher(a, cf);                                     // código do fornecedor já conhecido
     if (vista === "gestao" && D.gestor){ som("bip"); return abrirArtigo(null, txt.trim()); }
-    if (!$("#m-enc").classList.contains("on")) return abrirAssociar(txt.trim());   // código novo: a que artigo corresponde?
+    if (OPC.codforn && !$("#m-enc").classList.contains("on")) return abrirAssociar(txt.trim());   // código novo: a que artigo corresponde?
     som("erro"); toast("Código não encontrado: " + txt, true); return; }
   if (lista.length > 1) return abrirProcura(k);
   escolher(lista[0]);
@@ -284,7 +285,7 @@ function renderConfig(){
   $("#i-dados").innerHTML = `<b>${DB.artigos.length}</b> artigos · ${LAYOUT.elementos.length} elementos no mapa · ` +
     (DB.origem === "supabase" ? `lido do Supabase às ${new Date(DB.geradoEm).toLocaleTimeString("pt-PT")}` : DB.origem === "excel" ? `do ficheiro ${esc(DB.ficheiro)}` : "dados fictícios de demonstração");
   $("#b-demo").hidden = sb; $("#w-papel").hidden = sb; $("#o-papel").value = D.papel;
-  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg;
+  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg; $("#o-codforn").checked = OPC.codforn;
   $("#l-obras").innerHTML = (DB.obras || []).map(o => `<option value="${esc(o)}">`).join("");
 }
 function filtrar(q, lista = DB.artigos){
@@ -594,7 +595,7 @@ $("#o-papel").addEventListener("change", e => { D.papel = e.target.value; LS.set
 $("#f-artigo").addEventListener("submit", e => { e.preventDefault(); guardarFormArtigo(); });
 ["#e-busca", "#e-forn", "#e-local"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
 $("#o-rajada").addEventListener("change", e => { OPC.rajada = +e.target.value; LS.set("sy_opc", OPC); });
-["auto", "som", "neg"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
+["auto", "som", "neg", "codforn"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
 $("#f-login").addEventListener("submit", async e => {
   e.preventDefault(); $("#lg-erro").textContent = "";
   try { await entrar($("#lg-email").value.trim(), $("#lg-pass").value); location.reload(); }
