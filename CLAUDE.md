@@ -39,7 +39,9 @@ Conceitos-chave:
 - Perfis: tabela `perfis` (`operador`/`gestor`), função `e_gestor()`. Os valores € estão em `artigos_custos` (só gestores). `body.gestor` + classe `.so-gestor` escondem coisas no ecrã.
 - Pistola: teclado HID com sufixo Enter; uma leitura dentro de um campo é uma rajada (< `OPC.rajada` ms entre teclas). Campos com `data-leitura` recebem o código lido.
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR`.
-- Pedidos de encomenda: número gerado por trigger em `encomendas` (A + AAAAMM + 3 algarismos); dados do fornecedor em `fornecedores` (nif, morada, localidade, telefone); morada de entrega em `definicoes` chave `encomenda` (`DB.defEnc`). Estado `pendente` (número dado, envio por confirmar; muda-se mantendo o número ou anula-se = apaga-se) → `enviado` (confirmado, fechado pelo trigger `encomendas_alterar`); só os enviados contam. `dados_pdf` guarda o fornecedor e a morada como saíram no PDF.
+- Pedidos de encomenda: número gerado por trigger em `encomendas` (A + AAAAMM + 3 algarismos); dados do fornecedor em `fornecedores` (nif, morada, localidade, telefone); morada de entrega em `definicoes` chave `encomenda` (`DB.defEnc`). Estado `pendente` (número dado, envio por confirmar; muda-se mantendo o número ou anula-se = apaga-se) → `enviado` (confirmado, fechado pelo trigger `encomendas_alterar`); só os enviados contam. `dados_pdf` guarda o fornecedor e a morada como saíram no PDF; `criado_por_nome`/`enviado_por_nome` (trigger, `nome_utilizador()`) mostram quem fez/enviou.
+- Saídas: nunca maiores do que o stock (`saidaExcede()` em `dados.js` e trigger `movimentos_stock_suficiente`; a carga do Excel não é verificada).
+- Só gestores: Gestão, Exportar, desenhar o layout e atribuir localizações (`artigos_protege`; SQL corrido no SQL Editor, sem utilizador, passa).
 - Topo: estado da ligação + utilizador ligado (`perfis.nome` ou email) e perfil.
 - Versão nova: `verificarVersao()` em `app.js` compara o ETag/Last-Modified (ou o conteúdo) do index.html, js e css (não `vendor/`) de 3 em 3 min; se mudou, mostra a barra `#nova-versao`.
 - Códigos do fornecedor: tabela `codigos_fornecedor` (código de barras → artigo + unidades por leitura); em memória `CODIGOS` (chave → `{ cb, c, un }`), fila offline `COD_PEND`. Um código desconhecido no Picar abre a janela `m-assoc` (`abrirAssociar()` em `app.js`).
@@ -65,7 +67,8 @@ Conceitos-chave:
   - Encomendas: pesquisa, pedido numerado em PDF, envio pelo Outlook (partilha no Android/iPad, `.eml` no Windows).
   - Gestão → Fornecedores (fichas que pré-preenchem o email/PDF) e Gestão → Pedidos (lista, voltar a gerar o PDF).
   - Utilizador ligado e perfil no topo.
-  - Pedidos por confirmar: o pedido só fica registado quando marcado como enviado.
+  - Pedidos por confirmar: o pedido só fica registado quando marcado como enviado; mostra quem o fez.
+  - Saída nunca maior do que o stock; Exportar e atribuir localizações só para gestores.
   - Aviso de versão nova da app (barra "Atualizar agora") e pré-visualização dos PDFs dentro da app.
 - **Sempre que o `schema.sql` mudar**: avisar o dono para o correr de novo no SQL Editor do Supabase (é idempotente). O Claude não tem acesso ao Supabase real (sem token); o dono corre o SQL à mão.
 - **Por fazer (dono)**: preencher os fornecedores em Gestão → Fornecedores e a morada de entrega (na janela da encomenda, como gestor); atribuir localizações aos artigos; imprimir etiquetas; testar com a pistola, o tablet e o Outlook reais; apagar no GitHub os ramos antigos já integrados.

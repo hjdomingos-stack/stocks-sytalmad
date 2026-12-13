@@ -72,17 +72,19 @@ function pedidosPorConfirmar(){
   const l = (DB.encomendas || []).map((e, i) => ({ e, i })).filter(({ e }) => !pedEnviado(e));
   if (!l.length) return "";
   return `<div class="forn por-confirmar"><div class="forn-cab"><h2>Pedidos por confirmar</h2>
-      <span class="muted">têm número mas ninguém confirmou que foram enviados; só contam depois de marcados como enviados</span></div>
-    <div class="scroll"><table><tr><th>Nº pedido</th><th>Data</th><th>Fornecedor</th><th>Artigos</th><th></th></tr>
-    ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero)}</td><td>${dataPT((e.data || "").slice(0, 10))}</td><td>${esc(e.forn)}</td>
+      <span class="muted">têm número mas ninguém confirmou que foram enviados; só contam depois de marcados como enviados (por quem os fez ou por um gestor)</span></div>
+    <div class="scroll"><table><tr><th>Nº pedido</th><th>Data</th><th>Feito por</th><th>Fornecedor</th><th>Artigos</th><th></th></tr>
+    ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero)}</td><td>${dataPT((e.data || "").slice(0, 10))}</td><td><b>${esc(e.por || "—")}</b></td><td>${esc(e.forn)}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
       <td class="ped-acoes">${botoesPedido(e, i)}</td></tr>`).join("")}
     </table></div></div>`;
 }
-/* Botões de um pedido: Ver e PDF; se está por confirmar, também "Enviado" e "Anular" */
+/* Botões de um pedido: Ver e PDF; se está por confirmar, também "Enviado" e "Anular" (só para quem o fez
+   ou um gestor; aos outros diz-se com quem falar) */
 const botoesPedido = (e, i) => `<button class="btn" data-gpedver="${i}"><svg class="ic"><use href="#i-lupa"/></svg>Ver</button>
-  <button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` + (pedEnviado(e) ? "" :
-  `<button class="btn" data-pedanul="${esc(e.cid)}">Anular</button><button class="btn pri" data-pedok="${esc(e.cid)}">Enviado</button>`);
+  <button class="btn" data-gped="${i}"><svg class="ic"><use href="#i-down"/></svg>PDF</button>` + (pedEnviado(e) ? "" : podeMexerPedido(e) ?
+  `<button class="btn" data-pedanul="${esc(e.cid)}">Anular</button><button class="btn pri" data-pedok="${esc(e.cid)}">Enviado</button>` :
+  `<span class="ped-quem">Fale com <b>${esc(e.por || "quem o fez")}</b> para o marcar como enviado ou anular</span>`);
 /* Pesquisa no separador Encomendas: artigos que não estão abaixo do mínimo também se podem encomendar */
 function outrosArtigosEnc(q, naLista){
   const r = filtrar(q).filter(a => !naLista.has(a)).slice(0, 30);
@@ -412,7 +414,9 @@ function renderGPedidos(){
   $("#g-ped-tab").innerHTML = !l.length ? `<div class="vazio-tab">${q ? "Nenhum pedido corresponde à pesquisa." : "Ainda não há pedidos."}</div>` :
     `<table class="t-art"><tr><th>Nº pedido</th><th>Estado</th><th>Fornecedor</th><th>Email</th><th>Artigos</th><th>Prazo</th><th></th></tr>
     ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero || "—")}</td>
-      <td>${pedEnviado(e) ? `Enviado ${dataPT((e.enviado || e.data || "").slice(0, 10))}` : `<span class="est est-ENCOMENDAR">por confirmar</span> <span class="muted">${dataPT((e.data || "").slice(0, 10))}</span>`}</td>
+      <td>${pedEnviado(e) ? `Enviado ${dataPT((e.enviado || e.data || "").slice(0, 10))}${e.envPor ? ` <span class="muted">por ${esc(e.envPor)}</span>` : ""}`
+        : `<span class="est est-ENCOMENDAR">por confirmar</span> <span class="muted">${dataPT((e.data || "").slice(0, 10))}</span>`}
+        ${e.por ? `<div class="muted">feito por ${esc(e.por)}</div>` : ""}</td>
       <td>${esc(e.forn)}</td><td class="muted">${esc(e.email || "")}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
       <td>${dataPT(e.prazo)}</td>

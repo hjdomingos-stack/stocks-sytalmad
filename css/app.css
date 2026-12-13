@@ -120,6 +120,7 @@ main{flex:1;overflow:auto;padding:16px}
 .minimapa .el .anel{stroke-width:.3}
 @keyframes anel{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
 .alerta{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#fff4cc;color:var(--aviso);font-weight:600;border-left:4px solid var(--amarelo)}
+.alerta.erro{background:#fde4e1;color:var(--erro);border-left-color:var(--erro)}
 .fechar{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:8px;font-size:22px;color:var(--ink2);z-index:2}
 .fechar:hover{background:var(--bg)}
 
@@ -459,3 +460,4 @@ td.acoes .btn{min-height:38px;padding:7px 11px;margin-left:4px}
 .me-ped .esp{flex:1}
 .por-confirmar{background:#fff6d1;border:2px solid var(--amarelo);border-radius:var(--r);padding:12px 14px}
 .por-confirmar .forn-cab h2{font-size:20px}
+.ped-quem{display:inline-block;margin-left:8px;white-space:normal;max-width:260px;vertical-align:middle;font-size:14px;color:var(--ink2)}
