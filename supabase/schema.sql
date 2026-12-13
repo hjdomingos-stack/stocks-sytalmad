@@ -113,6 +113,32 @@ drop trigger if exists movimentos_valida_codigo on public.movimentos;
 create trigger movimentos_valida_codigo before insert or update of codigo on public.movimentos
   for each row execute function public.movimentos_valida_codigo();
 
+-- Uma saída nunca pode ser maior do que o stock do artigo (o stock nunca fica negativo por
+-- causa de uma saída). Vale para saídas novas e para correções de saídas. Não se aplica à carga
+-- do Excel (origem 'excel'), que entra como está. Um cadeado por artigo evita que dois tablets,
+-- ao mesmo tempo, tirem as mesmas unidades. Stock = como na v_stock (inicial + entradas − saídas).
+create or replace function public.movimentos_stock_suficiente() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare st numeric;
+begin
+  if new.tipo <> 'SAIDA' or new.anulado or new.origem = 'excel' then return new; end if;
+  -- o tablet volta a enviar o mesmo movimento quando não teve resposta: se já existe, é ignorado
+  if tg_op = 'INSERT' and exists (select 1 from public.movimentos where client_id = new.client_id) then return new; end if;
+  perform pg_advisory_xact_lock(hashtext('stock:' || new.codigo));
+  select a.qt_inicial + coalesce((select sum(case when m.tipo = 'ENTRADA' then m.quantidade else -m.quantidade end)
+                                  from public.movimentos m
+                                  where m.codigo = a.codigo and not m.anulado and m.id is distinct from new.id), 0)
+    into st from public.artigos a where a.codigo = new.codigo;
+  if st is not null and new.quantidade > st then
+    raise exception 'Stock insuficiente de %: há %, a saída é de %. Uma saída não pode ser maior do que o stock.',
+      new.codigo, trim_scale(st), trim_scale(new.quantidade) using errcode = '23514';
+  end if;
+  return new;
+end $$;
+drop trigger if exists movimentos_stock_suficiente on public.movimentos;
+create trigger movimentos_stock_suficiente before insert or update on public.movimentos
+  for each row execute function public.movimentos_stock_suficiente();
+
 -- ---------------------------------------------------------------------
 --  Histórico de alterações dos movimentos (auditoria). Escrito só pelos
 --  triggers: guarda a linha antes e depois, quem, quando e porquê.
@@ -215,12 +241,23 @@ alter table public.encomendas   add column if not exists enviado_por uuid;
 -- Cópia dos dados que saíram no PDF (fornecedor e morada de entrega), para o voltar a
 -- gerar igual mesmo que a ficha do fornecedor mude depois.
 alter table public.encomendas   add column if not exists dados_pdf   jsonb;
+-- Nome (ou email) de quem criou e de quem confirmou o envio, para se ver no ecrã
+-- (os operadores não podem ler os perfis dos outros, por isso guarda-se aqui o texto).
+alter table public.encomendas   add column if not exists criado_por_nome  text;
+alter table public.encomendas   add column if not exists enviado_por_nome text;
 alter table public.encomendas drop constraint if exists encomendas_estado_ck;
 alter table public.encomendas add constraint encomendas_estado_ck check (estado in ('pendente', 'enviado'));
 
 -- Nº do pedido: A + ano + mês + sequência do mês com 3 algarismos (A202612001, A202612002…).
 -- O "A" (de armazém) distingue-os dos pedidos feitos no programa de gestão.
 -- É gerado aqui, com um cadeado, para dois tablets nunca darem o mesmo número.
+-- Nome de quem está ligado: o nome do perfil ou, se não tiver, o email do login
+create or replace function public.nome_utilizador() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce(nullif(trim((select nome from public.perfis where user_id = auth.uid())), ''),
+                  nullif(current_setting('request.jwt.claims', true), '')::json->>'email')
+$$;
+
 create or replace function public.encomendas_numero() returns trigger
 language plpgsql as $$
 declare pref text := 'A' || to_char(now() at time zone 'Europe/Lisbon', 'YYYYMM'); n int;
@@ -229,9 +266,9 @@ begin
   select coalesce(max(substr(numero, 8)::int), 0) + 1 into n
     from public.encomendas where numero like pref || '%' and substr(numero, 8) ~ '^[0-9]+$';
   new.numero := pref || lpad(n::text, 3, '0');
-  new.criado_por := auth.uid(); new.criado_em := now();
-  if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid();
-  else new.enviado_em := null; new.enviado_por := null; end if;
+  new.criado_por := auth.uid(); new.criado_em := now(); new.criado_por_nome := public.nome_utilizador();
+  if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid(); new.enviado_por_nome := new.criado_por_nome;
+  else new.enviado_em := null; new.enviado_por := null; new.enviado_por_nome := null; end if;
   return new;
 end $$;
 drop trigger if exists encomendas_numero on public.encomendas;
@@ -246,14 +283,29 @@ language plpgsql as $$
 begin
   if old.estado = 'enviado' then raise exception 'O pedido % já foi enviado: não se pode alterar.', old.numero; end if;
   new.client_id := old.client_id; new.numero := old.numero;
-  new.criado_por := old.criado_por; new.criado_em := old.criado_em;
-  if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid();
-  else new.enviado_em := null; new.enviado_por := null; end if;
+  new.criado_por := old.criado_por; new.criado_em := old.criado_em; new.criado_por_nome := old.criado_por_nome;
+  if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid(); new.enviado_por_nome := public.nome_utilizador();
+  else new.enviado_em := null; new.enviado_por := null; new.enviado_por_nome := null; end if;
   return new;
 end $$;
 drop trigger if exists encomendas_alterar on public.encomendas;
 create trigger encomendas_alterar before update on public.encomendas
   for each row execute function public.encomendas_alterar();
+
+-- Pedidos de antes destas colunas: preenche quem criou/enviou a partir dos perfis e dos logins
+-- (só se a tabela auth.users existir, como no Supabase; só mexe nos que estão vazios).
+do $$ begin
+  if to_regclass('auth.users') is not null then
+    alter table public.encomendas disable trigger encomendas_alterar;
+    update public.encomendas e set criado_por_nome = coalesce(nullif(trim(p.nome), ''), u.email)
+      from auth.users u left join public.perfis p on p.user_id = u.id
+      where e.criado_por = u.id and e.criado_por_nome is null;
+    update public.encomendas e set enviado_por_nome = coalesce(nullif(trim(p.nome), ''), u.email)
+      from auth.users u left join public.perfis p on p.user_id = u.id
+      where e.enviado_por = u.id and e.enviado_por_nome is null;
+    alter table public.encomendas enable trigger encomendas_alterar;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 --  Códigos de barras dos fornecedores: as caixas chegam com o código do
@@ -358,7 +410,8 @@ alter table public.definicoes        enable row level security;
 drop policy if exists perfis_ler on public.perfis;
 create policy perfis_ler on public.perfis for select to authenticated using (user_id = auth.uid() or public.e_gestor());
 
--- Artigos: todos leem; criar/apagar só gestor. Operadores só mudam a localização e o "já encomendado".
+-- Artigos: todos leem; criar/apagar só gestor. Operadores só mudam o "já encomendado"
+-- (a localização no mapa só os gestores atribuem).
 drop policy if exists artigos_todos on public.artigos;
 drop policy if exists artigos_ler on public.artigos;
 create policy artigos_ler on public.artigos for select to authenticated using (true);
@@ -373,9 +426,13 @@ create or replace function public.artigos_protege() returns trigger
 language plpgsql as $$
 begin
   new.atualizado_em := now();
-  if pg_trigger_depth() > 1 or public.e_gestor() then return new; end if;   -- gestor, ou outro trigger
-  if (to_jsonb(new) - 'localizacao_id' - 'nivel' - 'ja_encomendado' - 'atualizado_em')
-     <> (to_jsonb(old) - 'localizacao_id' - 'nivel' - 'ja_encomendado' - 'atualizado_em') then
+  -- gestor, outro trigger, ou SQL corrido diretamente na base de dados (SQL Editor: sem utilizador da app)
+  if pg_trigger_depth() > 1 or public.e_gestor() or auth.uid() is null then return new; end if;
+  if new.localizacao_id is distinct from old.localizacao_id or new.nivel is distinct from old.nivel then
+    raise exception 'Só um gestor pode atribuir localizações (artigo %)', old.codigo using errcode = '42501';
+  end if;
+  if (to_jsonb(new) - 'ja_encomendado' - 'atualizado_em')
+     <> (to_jsonb(old) - 'ja_encomendado' - 'atualizado_em') then
     raise exception 'Só um gestor pode alterar os dados do artigo %', old.codigo using errcode = '42501';
   end if;
   return new;

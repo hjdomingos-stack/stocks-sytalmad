@@ -150,7 +150,7 @@ const Mapa = {
 
   /* ---------- leitura de artigos no mapa ---------- */
   lido(a){
-    if (this.atribuir){
+    if (this.atribuir && D.gestor){                         // atribuir localizações: só gestores
       const el = elemento(this.atribuir.el);
       definirLocalizacao(a, el.id, this.atribuir.nivel);
       som("ok"); toast(`${a.c} → ${el.codigo}${this.atribuir.nivel ? " · nível " + this.atribuir.nivel : ""}`);
@@ -191,13 +191,13 @@ const Mapa = {
           h += `<div class="atribuir on">A atribuir a <b>${esc(el.codigo)}</b>
             ${niveis.length ? `· nível <select id="at-nivel">${niveis.map(n => `<option ${n === this.atribuir.nivel ? "selected" : ""}>${n}</option>`).join("")}</select>` : ""}
             <div>Pique os artigos que estão aqui.</div><button class="btn" id="b-at-fim">Terminar</button></div>`;
-        } else h += `<button class="btn pri" id="b-at-ini">Atribuir artigos a esta localização</button>`;
+        } else if (D.gestor) h += `<button class="btn pri" id="b-at-ini">Atribuir artigos a esta localização</button>`;
       }
       const grupos = {};
       for (const x of arts) (grupos[x.niv || "—"] = grupos[x.niv || "—"] || []).push(x);
       h += Object.keys(grupos).length ? Object.entries(grupos).map(([n, l]) => `<div class="nivel">${n === "—" ? "Sem nível" : "Nível " + esc(n)}</div>` +
         l.map(x => `<div class="art-l ${x === a ? "on" : ""}"><span class="mono">${esc(x.c)}</span><span class="d">${esc(x.d)}</span><b>${fmt(stockEstimado(x))}</b>
-          <button title="Tirar daqui" data-tirar="${esc(x.c)}">✕</button></div>`).join("")).join("")
+          ${D.gestor ? `<button title="Tirar daqui" data-tirar="${esc(x.c)}">✕</button>` : ""}</div>`).join("")).join("")
         : `<div class="dica">Ainda sem artigos aqui.</div>`;
     } else if (!a){
       const sem = DB.artigos.filter(x => !x.loc).length;

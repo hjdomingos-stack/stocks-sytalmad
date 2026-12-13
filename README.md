@@ -27,11 +27,11 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Separador | Para quê | Quem |
 |---|---|---|
 | **Picar** | Picar artigos e registar entradas/saídas | todos |
-| **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (desenhar: gestor) |
+| **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (atribuir e desenhar: gestor) |
 | **Movimentos** | Procurar entradas e saídas; anular; corrigir | todos (corrigir: gestor) |
 | **Etiquetas** | Etiquetas dos artigos; folha de comandos da pistola | todos |
 | **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
-| **Exportar** | Plano B: CSV para continuar no Excel | todos |
+| **Exportar** 🔒 | Plano B: CSV para continuar no Excel | só gestor |
 | **Gestão** 🔒 | Artigos (criar, editar, desativar) e análises | só gestor |
 | **Definições** | Nome do tablet, opções, teste da pistola; endereço do Supabase só para o gestor (*Avançado*) ou enquanto a app não está ligada | todos |
 
@@ -40,8 +40,9 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - Modos fixos **Entrada** / **Saída**: para lotes (ex.: descarregar uma guia). Cada leitura conta como entrada (ou saída); aqui escolhe-se também DEVOLUÇÃO ou ACERTO, a guia de transporte ou a obra.
 - **Códigos do fornecedor**: as caixas chegam com o código de barras do fornecedor (EAN), que não é o do artigo. Na primeira vez que se pica um código desconhecido, a app pergunta a que artigo corresponde (pica-se a etiqueta do artigo ou procura-se) e **quantas unidades vale cada leitura** (ex.: caixa de 50 → 50). Daí em diante, picar a caixa é o mesmo que picar o artigo e soma as unidades da caixa. Funciona sem rede (envia depois). Se ligou ao artigo errado: no cartão, **Artigo errado?** O gestor vê e desliga os códigos de cada artigo em Gestão → Artigos. É uma **opção** de cada tablet (Definições → Opções, ligada de origem): as etiquetas da SYTALMAD e o registo como antes funcionam sempre; desligada, um código desconhecido volta a dar só "Código não encontrado".
 - Picar o mesmo artigo outra vez soma +1. Mostra stock, mínimo, localização e uma mini-planta.
+- **Uma saída nunca pode ser maior do que o stock.** Se a quantidade passa o stock, o cartão fica com um aviso vermelho e o botão Saída não funciona (no modo fixo Saída, picar outro artigo não regista o anterior). A base de dados também recusa (trigger `movimentos_stock_suficiente`), por isso dois tablets ao mesmo tempo não conseguem tirar as mesmas unidades: o segundo fica com o registo em *erro* na lista Movimentos (pode anulá-lo). Se o stock na app está abaixo do real, primeiro regista-se a entrada (ou o gestor corrige). Vale também para as correções feitas pelo gestor.
 
-**Mapa.** O layout do armazém real (39 estantes nas filas A–I, paletes P1–P8, zona reservada, posto do armazenista) está descrito em `docs/layout-armazem.md`, com maquete 3D em `docs/maquete-armazem.html`. Tocar numa estante mostra o que lá está; picar um artigo mostra onde está. *Atribuir artigos*: escolhe-se a estante e o nível e picam-se os artigos. *Editar layout* (gestor): acrescentar, arrastar, mudar o tamanho, duplicar (E1 → E2…), apagar.
+**Mapa.** O layout do armazém real (39 estantes nas filas A–I, paletes P1–P8, zona reservada, posto do armazenista) está descrito em `docs/layout-armazem.md`, com maquete 3D em `docs/maquete-armazem.html`. Tocar numa estante mostra o que lá está; picar um artigo mostra onde está. *Atribuir artigos* (gestor): escolhe-se a estante e o nível e picam-se os artigos. *Editar layout* (gestor): acrescentar, arrastar, mudar o tamanho, duplicar (E1 → E2…), apagar.
 
 **Movimentos.** Hoje / 7 dias / 30 dias / intervalo de datas; procura por artigo (código ou descrição), obra ou guia; só entradas ou só saídas; por enviar.
 - Quem registou pode **anular** nos **30 minutos** seguintes.
@@ -63,7 +64,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - **O pedido só fica registado depois de marcado como enviado.** Ao preparar o email (ou descarregar o PDF) o pedido recebe o número mas fica **por confirmar**; a app pergunta "Já enviei · marcar como enviado". Enquanto não se confirma:
   - a janela mostra uma barra amarela com **Já enviei** e **Não enviei · anular** (anular apaga o pedido: não fica registado);
   - mudar as quantidades ou os artigos e voltar a enviar mantém o **mesmo número**;
-  - fechando a janela, o pedido aparece em Encomendas → **Pedidos por confirmar**, com os botões *Enviado* e *Anular* (quem o criou ou um gestor).
+  - fechando a janela, o pedido aparece em Encomendas → **Pedidos por confirmar**, com quem o fez e os botões *Enviado* e *Anular* (só para quem o fez ou um gestor; os outros veem "Fale com …").
 - Marcado como enviado, os artigos ficam "Encomendado" com a data e a quantidade (saem da lista sozinhos quando a entrada repõe o stock) e o pedido fica fechado: já não se muda nem se apaga.
 
 **Gestão** (gestor).
@@ -80,9 +81,11 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Picar entradas e saídas | ✓ | ✓ |
 | Anular o próprio registo (30 min) | ✓ | ✓ |
 | Corrigir / anular qualquer movimento | | ✓ |
-| Atribuir localizações no mapa | ✓ | ✓ |
+| Atribuir localizações no mapa | | ✓ |
 | Desenhar o layout do armazém | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
+| Marcar como enviado / anular um pedido por confirmar | quem o fez | ✓ |
+| Exportar (plano B) | | ✓ |
 | Dados do fornecedor (NIF, morada…) nos pedidos | ✓ (na encomenda) | ✓ (e em Gestão → Fornecedores) |
 | Morada de entrega ("Entregar em") dos pedidos | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
@@ -191,13 +194,13 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Criar um artigo novo | gestor: Gestão → Artigos → **Novo artigo** (ou picar o código novo lá) |
 | Mudar descrição, mínimo ou valor | gestor: Gestão → Artigos → tocar no artigo |
 | Saber onde está um artigo | Mapa → picar o artigo (a estante pisca) |
-| Pôr artigos numa estante | Mapa → tocar na estante → *Atribuir artigos* → picar |
+| Pôr artigos numa estante | gestor: Mapa → tocar na estante → *Atribuir artigos* → picar |
 | Encomendar | Encomendas → procurar ou **Encomendar** → quantidades → **Enviar por email (Outlook)** (PDF com nº de pedido) |
 | Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
 
 ## Plano B: voltar ao Excel
 
-Separador **Exportar**:
+Separador **Exportar** (só gestor):
 - **Stock atual** (CSV): uma linha por artigo; o stock atual passa a ser a QT INICIAL de um Excel novo.
 - **Movimentos desde uma data**: entradas e saídas para acrescentar às folhas ENTRADA e SAIDA de um Excel parado nessa data. Há botões *Copiar* para colar diretamente nas folhas.
 

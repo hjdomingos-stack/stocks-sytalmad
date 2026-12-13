@@ -41,7 +41,7 @@
     <button data-vista="movs"><svg class="ic"><use href="#i-lista"/></svg><span>Movimentos</span><i class="badge" id="badge" hidden>0</i></button>
     <button data-vista="etiquetas"><svg class="ic"><use href="#i-etq"/></svg><span>Etiquetas</span></button>
     <button data-vista="encomendas"><svg class="ic"><use href="#i-carrinho"/></svg><span>Encomendas</span><i class="badge" id="badge-enc" hidden>0</i></button>
-    <button data-vista="exportar"><svg class="ic"><use href="#i-down"/></svg><span>Exportar</span></button>
+    <button data-vista="exportar" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-down"/></svg><span>Exportar</span></button>
     <button data-vista="gestao" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-cadeado"/></svg><span>Gestão</span></button>
     <button data-vista="config" title="Definições"><svg class="ic"><use href="#i-def"/></svg><span>Definições</span></button>
   </nav>
@@ -312,7 +312,6 @@
         <p id="i-dados"></p>
         <label class="opcao"><input type="checkbox" id="o-auto"> No modo Entrada ou Saída, picar outro artigo confirma o anterior</label>
         <label class="opcao"><input type="checkbox" id="o-som"> Sons</label>
-        <label class="opcao"><input type="checkbox" id="o-neg"> Avisar quando uma saída deixa o stock negativo</label>
         <label class="opcao"><input type="checkbox" id="o-codforn"> Códigos do fornecedor: aceitar o código de barras das caixas e, se for novo, perguntar a que artigo corresponde (as etiquetas da SYTALMAD funcionam sempre)</label>
         <label class="opcao" id="w-papel" hidden>Ver como <select class="input" id="o-papel"><option value="operador">Operador (armazém)</option><option value="gestor">Gestor</option></select></label>
         <div class="barra"><button class="btn" id="b-demo" hidden>Repor a demonstração</button></div>

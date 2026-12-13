@@ -10,6 +10,7 @@
              fornecedores: nome → { email, cc, nif, morada, localidade, telefone }
              encomendas: [{ cid, numero, estado, forn, email, data, enviado, prazo, ref, obs, linhas, dpdf }]   defEnc: { destino } (morada de entrega do PDF)
              (estado "pendente" = número dado mas envio por confirmar; "enviado" = confirmado)
+             porId/por: quem criou (id e nome ou email); envPor: quem confirmou o envio
              artigo: c código, d descrição, f fornecedor, loc id da estante, niv nível,
              u unidade, m mínimo, v valor €, s stock lido do servidor, je já encomendado,
              cm consumo/mês, qs/ns saídas (qt/nº), us última saída, rot rotação
@@ -208,7 +209,9 @@ async function carregarServidor(){
 /* ---------------------------------------------------------------------
    Localização dos artigos e layout
    --------------------------------------------------------------------- */
+/* Atribuir / tirar a localização de um artigo: só gestores (a base de dados também recusa aos operadores) */
 function definirLocalizacao(a, elId, nivel){
+  if (!D.gestor) throw new Error("Só um gestor pode atribuir localizações.");
   a.loc = elId || null; a.niv = nivel || "";
   if (D.modo === "supabase"){ ART_PEND[a.c] = { localizacao_id: a.loc, nivel: a.niv || null }; agendarEnvio(300); }
   guardarLocal();
@@ -397,9 +400,14 @@ async function guardarDefEnc(valor){
   DB.defEnc = valor; guardarLocal();
 }
 const encDoServidor = e => ({ cid: e.client_id, numero: e.numero || "", estado: e.estado || "enviado", forn: e.fornecedor, email: e.email,
+  porId: e.criado_por || "", por: e.criado_por_nome || "", envPor: e.enviado_por_nome || "",
   data: e.criado_em, enviado: e.enviado_em || "", prazo: e.prazo || "", ref: e.referencia || "", obs: e.observacoes || "", linhas: e.linhas, dpdf: e.dados_pdf || null });
 /* Pedidos antigos guardados no tablet não têm estado: eram todos enviados */
 const pedEnviado = e => (e.estado || "enviado") === "enviado";
+/* Quem pode marcar como enviado ou anular um pedido por confirmar: quem o criou ou um gestor (regra no Supabase) */
+const podeMexerPedido = e => D.gestor || D.modo !== "supabase" || !e.porId || e.porId === D.sessao?.user?.id;
+/* Nome de quem está ligado (para os pedidos feitos na demonstração) */
+const nomeLigado = () => D.nome || D.sessao?.user?.email || (D.gestor ? "Gestor" : "Operador");
 const ERRO_SQL_PED = "Falta correr o schema.sql novo no Supabase (pedidos por confirmar).";
 /* Colunas do pedido a partir das linhas [{ a, qt }] e de extra { prazo, ref, obs, dpdf } */
 function colunasPedido(email, linhas, extra){
@@ -422,7 +430,8 @@ async function criarPedido(forn, email, linhas, extra = {}){
   } else {
     const d = new Date(), pref = `A${d.getFullYear()}${pad2(d.getMonth() + 1)}`;
     const n = Math.max(0, ...(DB.encomendas || []).filter(e => (e.numero || "").startsWith(pref)).map(e => +e.numero.slice(7) || 0)) + 1;
-    reg = encDoServidor({ client_id: uid(), numero: pref + String(n).padStart(3, "0"), estado: "pendente", fornecedor: forn, criado_em: d.toISOString(), ...col });
+    reg = encDoServidor({ client_id: uid(), numero: pref + String(n).padStart(3, "0"), estado: "pendente", fornecedor: forn, criado_em: d.toISOString(),
+      criado_por_nome: nomeLigado(), ...col });
   }
   DB.encomendas = [reg, ...(DB.encomendas || [])].slice(0, 300); guardarLocal();
   return reg;
@@ -431,7 +440,8 @@ async function criarPedido(forn, email, linhas, extra = {}){
 async function alterarPedido(reg, email, linhas, extra = {}){
   precisaLigacao();
   const col = colunasPedido(email, linhas, extra);
-  if (D.modo !== "supabase") return atualizarReg(reg, encDoServidor({ client_id: reg.cid, numero: reg.numero, estado: "pendente", fornecedor: reg.forn, criado_em: reg.data, ...col }));
+  if (D.modo !== "supabase") return atualizarReg(reg, encDoServidor({ client_id: reg.cid, numero: reg.numero, estado: "pendente", fornecedor: reg.forn, criado_em: reg.data,
+    criado_por_nome: reg.por, ...col }));
   const { data, error } = await D.sb.from("encomendas").update(col).eq("client_id", reg.cid).select("*");
   if (error) throw new Error(error.message);
   if (!data.length) throw new Error(`O pedido Nº ${reg.numero} já não pode ser mudado (já foi enviado ou anulado, ou foi criado por outro utilizador).`);
@@ -440,7 +450,7 @@ async function alterarPedido(reg, email, linhas, extra = {}){
 /* Confirma que o pedido foi enviado ao fornecedor: a partir daqui conta e fica fechado */
 async function confirmarPedido(reg){
   precisaLigacao();
-  if (D.modo !== "supabase") return atualizarReg(reg, { estado: "enviado", enviado: new Date().toISOString() });
+  if (D.modo !== "supabase") return atualizarReg(reg, { estado: "enviado", enviado: new Date().toISOString(), envPor: nomeLigado() });
   const { data, error } = await D.sb.from("encomendas").update({ estado: "enviado" }).eq("client_id", reg.cid).select("*");
   if (error) throw new Error(/column|estado/.test(error.message) ? ERRO_SQL_PED : error.message);
   if (!data.length) throw new Error(`Não foi possível marcar o pedido Nº ${reg.numero} (só quem o criou ou um gestor; ou já foi anulado).`);
@@ -495,10 +505,25 @@ async function procurarMovimentos(f){
   }
 }
 /* campos: { modo, tipo, c, data, qt, ref, obs } */
+/* Uma saída nunca pode ser maior do que o stock (regra também no Supabase: movimentos_stock_suficiente).
+   sem: movimento que está a ser corrigido (não conta para o stock disponível). */
+function stockParaSaida(codigo, sem){
+  const a = artigoPorCodigo(codigo); if (!a) return 0;
+  let s = stockEstimado(a);
+  if (sem && !sem.anulado && sem.c === codigo) s += sem.modo === "SAIDA" ? sem.qt : -sem.qt;
+  return s;
+}
+const saidaExcede = (codigo, qt, sem) => qt > stockParaSaida(codigo, sem) + 1e-9;
+function validarSaida(codigo, qt, sem){
+  if (saidaExcede(codigo, qt, sem))
+    throw new Error(`Stock insuficiente de ${codigo}: há ${fmt(stockParaSaida(codigo, sem))}, a saída é de ${fmt(qt)}. Uma saída não pode ser maior do que o stock.`);
+}
+
 async function corrigirMovimento(m, campos, motivo){
   if (!D.gestor) throw new Error("Só um gestor pode corrigir movimentos.");
   if (!motivo) throw new Error("Indique o motivo da correção.");
   if (!artigoPorCodigo(campos.c)) throw new Error("Código inexistente: " + campos.c);
+  if (campos.modo === "SAIDA" && !m.anulado) validarSaida(campos.c, campos.qt, m);
   if (D.modo === "supabase"){
     precisaLigacao();
     if (!m.sid) throw new Error("Este movimento ainda não foi enviado: anule-o e registe de novo.");
@@ -517,6 +542,7 @@ async function corrigirMovimento(m, campos, motivo){
 async function anularMovimentoGestor(m, motivo, repor = false){
   if (!D.gestor) throw new Error("Só um gestor pode anular movimentos.");
   if (!motivo) throw new Error("Indique o motivo.");
+  if (repor && m.modo === "SAIDA") validarSaida(m.c, m.qt);      // voltar a contar uma saída anulada
   if (D.modo === "supabase"){
     precisaLigacao();
     if (!m.sid) throw new Error("Este movimento ainda não foi enviado: use Anular na lista.");

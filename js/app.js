@@ -23,7 +23,7 @@
      vista separador visível ("picar", "mapa", "movs", ...)
    ===================================================================== */
 let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
-let OPC = Object.assign({ auto: true, som: true, neg: true, codforn: true, rajada: 50 }, LS.get("sy_opc", {}));
+let OPC = Object.assign({ auto: true, som: true, codforn: true, rajada: 50 }, LS.get("sy_opc", {}));
 let pend = null;            // artigo a ser picado: { art, qt, novo, cf } (novo = a próxima tecla substitui a quantidade)
 let ASSOC = null;           // { txt } código lido que não existe: o operador escolhe o artigo
 let vista = "picar", copiarLista = [];
@@ -121,21 +121,28 @@ function selecionar(a, cf){
   if (pend && pend.art === a){ pend.qt = qtTxt(num(pend.qt || 0) + un); pend.novo = true; if (cf) pend.cf = cf; }
   else {
     if (pend && CTX.modo === "ESCOLHER"){ som("erro"); toast(`Primeiro escolha ENTRADA ou SAÍDA para ${pend.art.c}`, true); return; }
-    if (pend && OPC.auto && num(pend.qt) > 0) confirmar(true);
+    // modo fixo: picar outro artigo regista o anterior; se não der (ex.: stock insuficiente), fica o anterior no ecrã
+    if (pend && OPC.auto && num(pend.qt) > 0 && !confirmar(true)) return;
     pend = { art: a, qt: qtTxt(un), novo: true, cf };
   }
   som("bip"); render();
 }
+/* Regista o artigo do ecrã. Devolve true se registou. */
 function confirmar(silencioso, direcao){
-  if (!pend) return;
-  const dir = direcao || CTX.modo; if (dir === "ESCOLHER") return;
+  if (!pend) return false;
+  const dir = direcao || CTX.modo; if (dir === "ESCOLHER") return false;
   const qt = num(pend.qt);
-  if (!(qt > 0)){ som("erro"); toast("Quantidade inválida", true); return; }
+  if (!(qt > 0)){ som("erro"); toast("Quantidade inválida", true); return false; }
+  // uma saída nunca pode ser maior do que o stock (a base de dados também recusa)
+  if (dir === "SAIDA" && saidaExcede(pend.art.c, qt)){
+    som("erro"); toast(`Stock insuficiente: ${pend.art.c} tem ${fmt(stockEstimado(pend.art))}. A saída não pode ser maior do que o stock.`, true); return false;
+  }
   const ent = dir === "ENTRADA", livre = CTX.modo === "ESCOLHER";
   const m = novoMovimento({ modo: dir, c: pend.art.c, d: pend.art.d, data: $("#c-data").value || hoje(), qt,
     ref: ent ? CTX.refE : CTX.refS, tipo: livre ? "NORMAL" : ent ? CTX.tipoE : CTX.tipoS, obs: "" });
   if (!silencioso){ som("ok"); toast(`✓ ${ent ? "+" : "−"}${fmt(qt)}  ${m.c}`); }
   pend = null; render();
+  return true;
 }
 function teclaPad(k){
   if (!pend) return;
@@ -194,14 +201,15 @@ function render(){
           ${livre ? "" : `<div class="seta">→</div><div><div class="l">Fica</div><div class="n" style="color:${depois < 0 ? "var(--erro)" : "inherit"}">${fmt(depois)}</div></div>`}
           <div class="qtd"><div class="l">Quantidade${livre ? "" : ent ? " a entrar" : " a sair"}</div><div class="n">${livre ? "" : ent ? "+" : "−"}${esc(pend.qt || "0")}</div></div>
         </div>
-        ${livre && OPC.neg && s - q < 0 ? `<div class="alerta">Se for uma saída, o stock fica negativo (${fmt(s - q)}).</div>` : ""}
-        ${!ent && !livre && OPC.neg && depois < 0 ? `<div class="alerta">O stock fica negativo. Confirme a quantidade ou se falta registar uma entrada.</div>` : ""}
+        ${livre && q > 0 && saidaExcede(a.c, q) ? `<div class="alerta">Só há ${fmt(s)} em stock: pode dar entrada, mas não saída de ${fmt(q)}.</div>` : ""}
+        ${!ent && !livre && saidaExcede(a.c, q) ? `<div class="alerta erro">Stock insuficiente: só há ${fmt(s)}. A saída não pode ser maior do que o stock. Corrija a quantidade (ou falta registar uma entrada).</div>` : ""}
         ${!ent && !livre && a.m && depois < a.m && depois >= 0 ? `<div class="alerta">Fica abaixo do mínimo (${fmt(a.m)}) e passa a ENCOMENDAR.</div>` : ""}
         <div class="buf" id="buf"></div>
       </div>${temMapa ? `<div class="etq-mapa"><div class="l">Onde está</div>${Mapa.mini(a.loc)}</div>` : ""}</div>`;
   }
   const semQt = !pend || !(num(pend.qt) > 0);
   $("#b-ok").disabled = $("#b-ent").disabled = $("#b-sai").disabled = semQt;
+  if (pend && saidaExcede(pend.art.c, num(pend.qt) || 0)){ $("#b-sai").disabled = true; if (CTX.modo === "SAIDA") $("#b-ok").disabled = true; }
   if (pend){ const s = stockEstimado(pend.art), q = num(pend.qt) || 0;
     $("#b-ent-s").textContent = `stock fica ${fmt(s + q)}`; $("#b-sai-s").textContent = `stock fica ${fmt(s - q)}`; }
   else { $("#b-ent-s").textContent = $("#b-sai-s").textContent = ""; }
@@ -292,7 +300,7 @@ function renderConfig(){
   $("#i-dados").innerHTML = `<b>${DB.artigos.length}</b> artigos · ${LAYOUT.elementos.length} elementos no mapa · ` +
     (DB.origem === "supabase" ? `lido do Supabase às ${new Date(DB.geradoEm).toLocaleTimeString("pt-PT")}` : DB.origem === "excel" ? `do ficheiro ${esc(DB.ficheiro)}` : "dados fictícios de demonstração");
   $("#b-demo").hidden = sb; $("#w-papel").hidden = sb; $("#o-papel").value = D.papel;
-  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-neg").checked = OPC.neg; $("#o-codforn").checked = OPC.codforn;
+  $("#o-auto").checked = OPC.auto; $("#o-som").checked = OPC.som; $("#o-codforn").checked = OPC.codforn;
   $("#l-obras").innerHTML = (DB.obras || []).map(o => `<option value="${esc(o)}">`).join("");
 }
 function filtrar(q, lista = DB.artigos){
@@ -455,10 +463,10 @@ function fecharModais(){ $$(".modal.on").forEach(m => { if (m.id === "m-dlg") $(
    --------------------------------------------------------------------- */
 function aplicarPapel(){
   document.body.classList.toggle("gestor", D.gestor);
-  if (!D.gestor){ if (Mapa.editar){ Mapa.editar = false; if (vista === "mapa"){ Mapa.render(); Mapa.painel(); } } if (vista === "gestao") irPara("picar"); }
+  if (!D.gestor){ if (Mapa.editar){ Mapa.editar = false; if (vista === "mapa"){ Mapa.render(); Mapa.painel(); } } if (["gestao", "exportar"].includes(vista)) irPara("picar"); }
 }
 async function irPara(v){
-  if (v === "gestao" && !D.gestor) return toast("Só para gestores", true);
+  if (["gestao", "exportar"].includes(v) && !D.gestor) return toast("Só para gestores", true);
   if (vista === "mapa" && v !== "mapa"){
     if (LAYOUT._sujo && !await pergunta("O layout tem alterações por guardar. Sair mesmo assim? Ficam neste tablet até carregar em Guardar.", { sim: "Sair" })) return;
     Mapa.atribuir = null;
@@ -494,7 +502,7 @@ document.addEventListener("click", async e => {
     else if (d.xcop) abrirCopiar(d.xcop);
     else if (d.vermapa){ const a = artigoPorCodigo(d.vermapa); irPara("mapa"); setTimeout(() => Mapa.lido(a), 50); }
     else if (d.novo) Mapa.novo(d.novo);
-    else if (d.tirar){ const a = artigoPorCodigo(d.tirar); definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); }
+    else if (d.tirar){ const a = artigoPorCodigo(d.tirar); definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); }   // só gestores (definirLocalizacao verifica)
     else if (d.fechar !== undefined){
       // fechar a encomenda com um pedido por confirmar: fica na lista "Por confirmar" das Encomendas
       if ($("#m-enc").classList.contains("on") && ENC?.pedido?.estado === "pendente")
@@ -575,7 +583,7 @@ document.addEventListener("click", async e => {
       case "b-zoom-mais": { const s = $("#mapa-svg"); Mapa.zoom(1.3, s.clientWidth / 2, s.clientHeight / 2); break; }
       case "b-zoom-menos": { const s = $("#mapa-svg"); Mapa.zoom(1 / 1.3, s.clientWidth / 2, s.clientHeight / 2); break; }
       case "b-ajustar": Mapa.ajustar(); break;
-      case "b-at-ini": { const el = elemento(Mapa.sel); Mapa.atribuir = { el: el.id, nivel: el.niveis ? "1" : "", ultimos: [] }; Mapa.achado = null; Mapa.painel(); break; }
+      case "b-at-ini": if (!D.gestor) break; { const el = elemento(Mapa.sel); Mapa.atribuir = { el: el.id, nivel: el.niveis ? "1" : "", ultimos: [] }; Mapa.achado = null; Mapa.painel(); break; }
       case "b-at-fim": Mapa.atribuir = null; Mapa.painel(); break;
       case "b-el-rodar": case "b-el-dup": case "b-el-apagar": Mapa.acao(b.id); break;
     }
@@ -625,7 +633,7 @@ $("#o-papel").addEventListener("change", e => { D.papel = e.target.value; LS.set
 $("#f-artigo").addEventListener("submit", e => { e.preventDefault(); guardarFormArtigo(); });
 ["#e-busca", "#e-forn", "#e-local"].forEach(s => $(s).addEventListener("input", renderEtiquetas));
 $("#o-rajada").addEventListener("change", e => { OPC.rajada = +e.target.value; LS.set("sy_opc", OPC); });
-["auto", "som", "neg", "codforn"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
+["auto", "som", "codforn"].forEach(k => $("#o-" + k).addEventListener("change", e => { OPC[k] = e.target.checked; LS.set("sy_opc", OPC); Som.ativo = OPC.som; render(); }));
 $("#f-login").addEventListener("submit", async e => {
   e.preventDefault(); $("#lg-erro").textContent = "";
   try { await entrar($("#lg-email").value.trim(), $("#lg-pass").value); location.reload(); }
