@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#17191c">
+<meta name="theme-color" content="#15181d">
 <title>SYTALMAD stocks</title>
 <meta name="claude:search" content="Aplicação de armazém para tablet: pica-se o código de barras de um artigo com uma pistola, indica-se a quantidade e regista-se a entrada ou a saída de stock. Tem mapa 2D do armazém com estantes e localização de cada artigo, lista de movimentos, impressão de etiquetas Code 128, exportação CSV e uma área de gestão só para gestores com artigos, encomendas abaixo do mínimo e análises. Visual industrial com etiquetas amarelas de estante.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body data-modo="ESCOLHER">
+<body data-modo="ESCOLHER" data-vista="picar">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -33,18 +33,26 @@
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
 </svg>
 
-<header>
-  <div class="brand"><b>SYTALMAD</b><span>Stocks</span></div>
+<!-- Menu na lateral (no telemóvel passa para baixo). O separador ativo fica marcado a amarelo. -->
+<aside class="lado">
+  <div class="marca" title="SYTALMAD · Stocks">SY</div>
   <nav>
     <button data-vista="picar" class="on"><svg class="ic"><use href="#i-scan"/></svg><span>Picar</span></button>
     <button data-vista="mapa"><svg class="ic"><use href="#i-mapa"/></svg><span>Mapa</span></button>
     <button data-vista="movs"><svg class="ic"><use href="#i-lista"/></svg><span>Movimentos</span><i class="badge" id="badge" hidden>0</i></button>
     <button data-vista="etiquetas"><svg class="ic"><use href="#i-etq"/></svg><span>Etiquetas</span></button>
     <button data-vista="encomendas"><svg class="ic"><use href="#i-carrinho"/></svg><span>Encomendas</span><i class="badge" id="badge-enc" hidden>0</i></button>
-    <button data-vista="exportar" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-down"/></svg><span>Exportar</span></button>
     <button data-vista="gestao" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-cadeado"/></svg><span>Gestão</span></button>
+    <button data-vista="exportar" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-down"/></svg><span>Exportar</span></button>
     <button data-vista="config" title="Definições"><svg class="ic"><use href="#i-def"/></svg><span>Definições</span></button>
   </nav>
+</aside>
+
+<div class="area">
+<!-- Topo: título do separador, estado da ligação, quem está ligado e (no Picar) o tipo de registo -->
+<header class="topo">
+  <div class="titulo"><h1 id="tit-vista">Picar</h1><span id="sub-vista"></span></div>
+  <span class="esp"></span>
   <button class="estado" id="estado" title="Sincronizar agora"></button>
   <button class="utilizador" id="utilizador" data-vista="config" title="Utilizador ligado (Definições para terminar a sessão)"></button>
   <div class="modo" role="group" aria-label="Tipo de registo">
@@ -53,7 +61,6 @@
     <button data-modo="SAIDA">Saída</button>
   </div>
 </header>
-<div class="faixa" aria-hidden="true"></div>
 
 <main>
   <!-- ===================== PICAR ===================== -->
@@ -263,7 +270,6 @@
   <!-- ===================== EXPORTAR (plano B) ===================== -->
   <section class="vista" id="v-exportar">
     <div class="cab-vista">
-      <h1>Plano B: continuar no Excel</h1>
       <p>Se a app ou a base de dados falharem, exporte daqui e continue no <b>STOCKS_SYTALMAD.xlsx</b>. Os ficheiros CSV abrem no Excel com as colunas pela ordem das folhas.</p>
       <p id="x-aviso" class="alerta" hidden></p>
     </div>
@@ -339,6 +345,7 @@
     </div>
   </section>
 </main>
+</div>
 
 <!-- ===================== LOGIN ===================== -->
 <div class="ecra-login" id="login" hidden>
