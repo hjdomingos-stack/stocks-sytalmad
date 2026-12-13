@@ -200,6 +200,8 @@
     <div class="barra">
       <span class="grupo chips">
         <button class="chip on" data-gaba="artigos">Artigos</button>
+        <button class="chip" data-gaba="fornecedores">Fornecedores</button>
+        <button class="chip" data-gaba="pedidos">Pedidos</button>
         <button class="chip" data-gaba="analises">Análises</button>
       </span>
       <span class="esp"></span>
@@ -224,6 +226,26 @@
       </div>
       <p class="muted nota">Pique um código com a pistola para abrir o artigo. Um código que não existe abre um artigo novo com esse código.</p>
       <div class="scroll" id="g-art-tab"></div>
+    </div>
+
+    <!-- Fornecedores: dados que pré-preenchem o email e o PDF dos pedidos (ver renderGFornecedores em gestao.js) -->
+    <div class="g-aba" id="g-fornecedores" hidden>
+      <div class="barra">
+        <button class="btn pri" id="g-forn-novo"><svg class="ic"><use href="#i-mais"/></svg>Novo fornecedor</button>
+        <input class="input" id="g-forn-busca" placeholder="Procurar fornecedor, email, NIF…" autocomplete="off">
+        <span class="esp"></span><span class="muted" id="g-forn-info"></span>
+      </div>
+      <p class="muted nota">Toque num fornecedor para editar. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os nomes vêm do campo Fornecedor dos artigos.</p>
+      <div class="scroll" id="g-forn-tab"></div>
+    </div>
+
+    <!-- Pedidos de encomenda já criados (número, fornecedor, artigos); dá para voltar a gerar o PDF -->
+    <div class="g-aba" id="g-pedidos" hidden>
+      <div class="barra">
+        <input class="input" id="g-ped-busca" placeholder="Procurar nº do pedido, fornecedor ou artigo…" autocomplete="off">
+        <span class="esp"></span><span class="muted" id="g-ped-info"></span>
+      </div>
+      <div class="scroll" id="g-ped-tab"></div>
     </div>
 
     <div class="g-aba" id="g-analises" hidden>
@@ -388,6 +410,23 @@
   <div class="pe"><span class="erro" id="ma-erro"></span><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="ma-guardar">Guardar</button></div>
 </div></div>
 <datalist id="l-forn"></datalist>
+
+<!-- Ficha do fornecedor (Gestão → Fornecedores) -->
+<div class="modal" id="m-forn"><div class="caixa">
+  <div class="cab"><b id="mf-tit">Fornecedor</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <form class="corpo form-art" id="f-forn" autocomplete="off">
+    <label class="campo-f larg"><span>Nome (igual ao campo Fornecedor dos artigos)</span><input id="mf-nome" required maxlength="120"></label>
+    <p class="aviso-campo" id="mf-aviso"></p>
+    <label class="campo-f"><span>Email para encomendas</span><input id="mf-email" type="email" placeholder="encomendas@fornecedor.pt"></label>
+    <label class="campo-f"><span>Cc (opcional)</span><input id="mf-cc" type="email"></label>
+    <label class="campo-f"><span>NIF</span><input id="mf-nif" inputmode="numeric"></label>
+    <label class="campo-f"><span>Telefone</span><input id="mf-tel" inputmode="tel"></label>
+    <label class="campo-f larg"><span>Morada</span><input id="mf-morada"></label>
+    <label class="campo-f larg"><span>Código postal e localidade</span><input id="mf-local" placeholder="ex.: (1000-001) Lisboa"></label>
+    <p class="muted larg" id="mf-info"></p>
+  </form>
+  <div class="pe"><span class="erro" id="mf-erro"></span><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="mf-guardar">Guardar</button></div>
+</div></div>
 
 <div class="modal" id="m-enc"><div class="caixa larga">
   <div class="cab"><b id="me-tit">Encomenda</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
