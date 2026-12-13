@@ -23,8 +23,11 @@ App web (estática, sem build) para o tablet do armazém de uma fábrica: picar 
 | `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
 | `js/gestao.js` | Encomendas (todos) + email Outlook; Gestão (artigos, análises; só gestor) |
 | `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
+| `js/layout-armazem.js` | layout real do armazém (fonte única: demonstração + `supabase/layout_armazem.sql`) |
 | `js/demo.js` | modo demonstração (sem Supabase) |
 | `supabase/schema.sql` | tabelas, vista `v_stock` (fórmulas do Excel), RLS, triggers |
+| `supabase/layout_armazem.sql` | layout do armazém para a base de dados (gerado por `ferramentas/layout_para_sql.js`; não editar à mão) |
+| `docs/layout-armazem.md`, `docs/maquete-armazem.html` | descrição do layout aprovado e maquete 3D |
 | `ferramentas/excel_para_supabase.py` | Excel → SQL da carga inicial (`--partes N`) e `--demo` (gera `js/demo-dados.js`) |
 | `ferramentas/teste-local/` | Supabase falso (Postgres + PostgREST + Node) para testar |
 
@@ -49,5 +52,6 @@ Conceitos-chave:
 
 ## Estado e próximos passos
 - Fase 1 feita: picar, mapa, movimentos com correções/auditoria, etiquetas, encomendas por email, gestão, análises, plano B, perfis, teste da pistola.
-- Por fazer: criar o projeto Supabase real e correr esquema + carga; criar utilizadores/gestor; publicar na Netlify a partir do ramo `main` (`netlify.toml`); desenhar o layout real do armazém; imprimir etiquetas; teste com a pistola e o tablet reais.
+- Por fazer: criar o projeto Supabase real e correr esquema + carga; criar utilizadores/gestor; publicar na Netlify a partir do ramo `main` (`netlify.toml`); correr `supabase/layout_armazem.sql` no Supabase; imprimir etiquetas; teste com a pistola e o tablet reais.
+- Layout do armazém aprovado (dez. 2026): 20 × 5 m + dois recantos de 5 × 5 m, 39 estantes (filas A–I), paletes P1–P8, zona reservada R, posto do armazenista. Ver `docs/layout-armazem.md`. Para o mudar: editar `js/layout-armazem.js`, correr `node ferramentas/layout_para_sql.js`, subir `VERSAO_DEMO` em `dados.js` e correr o SQL no Supabase.
 - Ideias em aberto: gestão de utilizadores/perfis na app, etiquetas de localização das estantes, relatórios por obra.

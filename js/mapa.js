@@ -67,7 +67,7 @@ const Mapa = {
       if (!mini && e.tipo !== "parede"){
         const txt = e.tipo === "texto" || e.tipo === "zona" ? (e.rotulo || e.codigo) : e.codigo;
         const tr = vert ? `transform="rotate(-90 ${w / 2} ${h / 2})"` : "";
-        const y = e.tipo === "zona" ? Math.min(fs * 1.3, h / 2) : h / 2;
+        const y = e.tipo === "zona" && !vert ? Math.min(fs * 1.3, h / 2) : h / 2;   // zona deitada: rótulo em cima; em pé: ao meio, rodado
         s += `<text x="${w / 2}" y="${y}" font-size="${fs}" ${tr} class="${e.tipo === "texto" ? "tt" : ""}">${esc(txt)}</text>`;
         if (e.tipo === "estante" && e.rotulo && !vert && h > fs * 3)
           s += `<text x="${w / 2}" y="${h / 2 + fs * .95}" font-size="${fs * .55}" class="sub">${esc(e.rotulo)}</text>`;

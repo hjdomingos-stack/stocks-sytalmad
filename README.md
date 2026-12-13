@@ -40,7 +40,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - Modos fixos **Entrada** / **Saída**: para lotes (ex.: descarregar uma guia). Cada leitura conta como entrada (ou saída); aqui escolhe-se também DEVOLUÇÃO ou ACERTO, a guia de transporte ou a obra.
 - Picar o mesmo artigo outra vez soma +1. Mostra stock, mínimo, localização e uma mini-planta.
 
-**Mapa.** Tocar numa estante mostra o que lá está; picar um artigo mostra onde está. *Atribuir artigos*: escolhe-se a estante e o nível e picam-se os artigos. *Editar layout* (gestor): acrescentar, arrastar, mudar o tamanho, duplicar (E1 → E2…), apagar.
+**Mapa.** O layout do armazém real (39 estantes nas filas A–I, paletes P1–P8, zona reservada, posto do armazenista) está descrito em `docs/layout-armazem.md`, com maquete 3D em `docs/maquete-armazem.html`. Tocar numa estante mostra o que lá está; picar um artigo mostra onde está. *Atribuir artigos*: escolhe-se a estante e o nível e picam-se os artigos. *Editar layout* (gestor): acrescentar, arrastar, mudar o tamanho, duplicar (E1 → E2…), apagar.
 
 **Movimentos.** Hoje / 7 dias / 30 dias / intervalo de datas; procura por artigo (código ou descrição), obra ou guia; só entradas ou só saídas; por enviar.
 - Quem registou pode **anular** nos **30 minutos** seguintes.
@@ -130,6 +130,7 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
    python3 ferramentas/excel_para_supabase.py STOCKS_SYTALMAD.xlsx --sql local/carga.sql --partes 4
    ```
    Correr `local/carga_1_de_4.sql` … `carga_4_de_4.sql` pela ordem no SQL Editor (dividido porque o editor não aceita ficheiros muito grandes).
+   Depois, correr `supabase/layout_armazem.sql` (layout do armazém: estantes, paletes, zonas; ver `docs/layout-armazem.md`).
 4. **Utilizadores**: Authentication → Users → *Add user* (email + palavra-passe): um para o tablet do armazém e um por gestor. Para tornar alguém gestor (SQL Editor):
    ```sql
    insert into public.perfis (user_id, papel)
@@ -197,10 +198,14 @@ js/config.js               ligação ao Supabase
 js/demo.js                 dados de demonstração
 js/dados.js                camada de dados (Supabase, offline, gravações)
 js/mapa.js                 mapa 2D do armazém
+js/layout-armazem.js       layout real do armazém (fonte única)
 js/movimentos.js           ecrã Movimentos (procura, anular, corrigir)
 js/gestao.js               Encomendas e Gestão
 js/app.js                  ecrã Picar, pistola, etiquetas, exportar, definições, arranque
 supabase/schema.sql        base de dados, regras de segurança, vistas
+supabase/layout_armazem.sql  layout do armazém para a base de dados (gerado)
+docs/                      layout do armazém (descrição + maquete 3D)
+ferramentas/layout_para_sql.js       gera supabase/layout_armazem.sql
 ferramentas/excel_para_supabase.py   carga inicial a partir do Excel
 ferramentas/teste-local/   Supabase falso para testes
 vendor/supabase.js         supabase-js 2.120.0 (licença MIT)
