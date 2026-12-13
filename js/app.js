@@ -495,7 +495,12 @@ document.addEventListener("click", async e => {
     else if (d.vermapa){ const a = artigoPorCodigo(d.vermapa); irPara("mapa"); setTimeout(() => Mapa.lido(a), 50); }
     else if (d.novo) Mapa.novo(d.novo);
     else if (d.tirar){ const a = artigoPorCodigo(d.tirar); definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); }
-    else if (d.fechar !== undefined) fecharModais();
+    else if (d.fechar !== undefined){
+      // fechar a encomenda com um pedido por confirmar: fica na lista "Por confirmar" das Encomendas
+      if ($("#m-enc").classList.contains("on") && ENC?.pedido?.estado === "pendente")
+        toast(`O pedido Nº ${ENC.pedido.numero} ficou por confirmar (Encomendas → Pedidos por confirmar).`);
+      fecharModais();
+    }
     else if (d.eaba) mostrarEAba(d.eaba);
     else if (d.genc){ G.enc = d.genc; renderEncomendas(); }
     else if (d.gaba){ G.aba = d.gaba; renderGestao(); }
@@ -506,6 +511,9 @@ document.addEventListener("click", async e => {
     else if (d.gforn) abrirFornecedor(d.gforn);
     else if (d.gped) await pdfDoPedido(DB.encomendas[+d.gped]);
     else if (d.gpedver) await pdfDoPedido(DB.encomendas[+d.gpedver], true);
+    else if (d.pedok){ const p = DB.encomendas.find(x => x.cid === d.pedok);
+      if (p && await pergunta(`Confirma que o pedido Nº ${p.numero} foi enviado a ${p.forn}?`, { sim: "Sim, foi enviado" })) await marcarPedidoEnviado(p); }
+    else if (d.pedanul){ const p = DB.encomendas.find(x => x.cid === d.pedanul); if (p) await anularPedidoPerg(p); }
     else if (d.je){ const a = artigoPorCodigo(d.je); await marcarEncomendado([a], !a.je); renderEncomendas(); toast(a.je ? `✓ ${a.c} marcado como encomendado` : `${a.c} volta a "por encomendar"`); }
     else if (d.encmarca){ const l = listaEncomendar().filter(x => !x.a.je && (x.a.f || "(sem fornecedor)") === d.encmarca).map(x => x.a);
       if (await pergunta(`Marcar ${l.length} ${l.length === 1 ? "artigo" : "artigos"} de ${d.encmarca} como encomendados?`, { sim: "Marcar" })){ await marcarEncomendado(l, true); renderEncomendas(); toast("✓ Marcados como encomendados"); } }
@@ -521,6 +529,8 @@ document.addEventListener("click", async e => {
       case "b-cancelar": pend = null; render(); break;
       case "b-atualizar": await atualizarApp(); break;
       case "me-ver": await preVisualizarEncomenda(); break;
+      case "me-enviado": await enviadoNaJanela(); break;
+      case "me-anular": await anularNaJanela(); break;
       case "pv-fechar": $("#m-pdf").classList.remove("on"); break;
       case "b-cf-errado": if (pend?.cf && await pergunta(`O código ${pend.cf.cb} está ligado a ${pend.art.c} · ${pend.art.d}. Desligar e escolher outro artigo? A quantidade picada não é registada.`, { sim: "Desligar" })){
         const txt = pend.cf.cb; await desligarCodigo(txt); pend = null; render(); abrirAssociar(txt); } break;

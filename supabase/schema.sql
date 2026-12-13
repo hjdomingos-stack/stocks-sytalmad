@@ -177,7 +177,7 @@ values ('armazem', '{"largura": 40, "profundidade": 25}')
 on conflict (chave) do nothing;
 
 -- ---------------------------------------------------------------------
---  Fornecedores (email para as encomendas) e encomendas enviadas por email
+--  Fornecedores (email para as encomendas) e pedidos de encomenda (por confirmar / enviados)
 -- ---------------------------------------------------------------------
 create table if not exists public.fornecedores (
   nome          text primary key,                 -- igual ao campo fornecedor dos artigos
@@ -206,6 +206,17 @@ alter table public.encomendas   add column if not exists prazo       date;
 alter table public.encomendas   add column if not exists referencia  text;
 alter table public.encomendas   add column if not exists observacoes text;
 create unique index if not exists encomendas_numero_idx on public.encomendas (numero);
+-- Estado do pedido: 'pendente' = número dado e PDF/email preparados, mas ainda ninguém
+-- confirmou que foi enviado; 'enviado' = confirmado. Só os enviados contam como pedidos.
+-- Os pedidos antigos (de antes desta coluna) ficam 'enviado'.
+alter table public.encomendas   add column if not exists estado      text not null default 'enviado';
+alter table public.encomendas   add column if not exists enviado_em  timestamptz;
+alter table public.encomendas   add column if not exists enviado_por uuid;
+-- Cópia dos dados que saíram no PDF (fornecedor e morada de entrega), para o voltar a
+-- gerar igual mesmo que a ficha do fornecedor mude depois.
+alter table public.encomendas   add column if not exists dados_pdf   jsonb;
+alter table public.encomendas drop constraint if exists encomendas_estado_ck;
+alter table public.encomendas add constraint encomendas_estado_ck check (estado in ('pendente', 'enviado'));
 
 -- Nº do pedido: A + ano + mês + sequência do mês com 3 algarismos (A202612001, A202612002…).
 -- O "A" (de armazém) distingue-os dos pedidos feitos no programa de gestão.
@@ -219,11 +230,30 @@ begin
     from public.encomendas where numero like pref || '%' and substr(numero, 8) ~ '^[0-9]+$';
   new.numero := pref || lpad(n::text, 3, '0');
   new.criado_por := auth.uid(); new.criado_em := now();
+  if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid();
+  else new.enviado_em := null; new.enviado_por := null; end if;
   return new;
 end $$;
 drop trigger if exists encomendas_numero on public.encomendas;
 create trigger encomendas_numero before insert on public.encomendas
   for each row execute function public.encomendas_numero();
+
+-- Alterar um pedido: só enquanto está 'pendente' (a app muda as linhas mantendo o número,
+-- ou marca-o como enviado). Depois de enviado fica fechado. O número, quem criou e
+-- quando não se mudam; a data e quem confirmou o envio são postos aqui.
+create or replace function public.encomendas_alterar() returns trigger
+language plpgsql as $$
+begin
+  if old.estado = 'enviado' then raise exception 'O pedido % já foi enviado: não se pode alterar.', old.numero; end if;
+  new.client_id := old.client_id; new.numero := old.numero;
+  new.criado_por := old.criado_por; new.criado_em := old.criado_em;
+  if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid();
+  else new.enviado_em := null; new.enviado_por := null; end if;
+  return new;
+end $$;
+drop trigger if exists encomendas_alterar on public.encomendas;
+create trigger encomendas_alterar before update on public.encomendas
+  for each row execute function public.encomendas_alterar();
 
 -- ---------------------------------------------------------------------
 --  Códigos de barras dos fornecedores: as caixas chegam com o código do
@@ -394,6 +424,14 @@ drop policy if exists encomendas_ler on public.encomendas;
 create policy encomendas_ler on public.encomendas for select to authenticated using (true);
 drop policy if exists encomendas_criar on public.encomendas;
 create policy encomendas_criar on public.encomendas for insert to authenticated with check (true);
+-- Pedido por confirmar: quem o criou ou um gestor marca-o como enviado (ou muda-o) ou anula-o
+-- (apaga-o: se não foi enviado, não é pedido). Os enviados não se mudam nem se apagam.
+drop policy if exists encomendas_alterar on public.encomendas;
+create policy encomendas_alterar on public.encomendas for update to authenticated
+  using (estado = 'pendente' and (public.e_gestor() or criado_por = auth.uid())) with check (true);
+drop policy if exists encomendas_apagar on public.encomendas;
+create policy encomendas_apagar on public.encomendas for delete to authenticated
+  using (estado = 'pendente' and (public.e_gestor() or criado_por = auth.uid()));
 
 -- Códigos do fornecedor: todos leem e associam (é à porta que se descobrem);
 -- mudar ou desligar só quem o associou ou um gestor.
@@ -426,7 +464,7 @@ create trigger movimentos_encomenda_chegou after insert on public.movimentos
 revoke all on public.artigos, public.artigos_custos, public.perfis, public.armazem_elementos, public.definicoes, public.movimentos,
   public.fornecedores, public.encomendas from anon;
 grant select, insert, update on public.fornecedores to authenticated;
-grant select, insert on public.encomendas to authenticated;
+grant select, insert, update, delete on public.encomendas to authenticated;
 revoke all on public.codigos_fornecedor from anon;
 grant select, insert, update, delete on public.codigos_fornecedor to authenticated;
 grant select, insert, update, delete on public.artigos, public.artigos_custos, public.armazem_elementos, public.definicoes to authenticated;

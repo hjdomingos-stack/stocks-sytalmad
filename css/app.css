@@ -452,3 +452,10 @@ td.acoes .btn{min-height:38px;padding:7px 11px;margin-left:4px}
   #impressao{display:block}
   body{background:#fff}
 }
+
+/* Pedido por confirmar: barra no topo da janela da encomenda e caixa no topo das Encomendas */
+.me-ped{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;background:#fff6d1;border-bottom:2px solid var(--amarelo);color:var(--ink)}
+.me-ped[hidden]{display:none}
+.me-ped .esp{flex:1}
+.por-confirmar{background:#fff6d1;border:2px solid var(--amarelo);border-radius:var(--r);padding:12px 14px}
+.por-confirmar .forn-cab h2{font-size:20px}
