@@ -8,7 +8,8 @@
    Variáveis globais (cópia local):
      DB      { artigos, inativos, obras, fornecedores, encomendas, codigos, defEnc, kpi, orfaos, geradoEm }
              fornecedores: nome → { email, cc, nif, morada, localidade, telefone }
-             encomendas: [{ numero, forn, email, data, prazo, ref, obs, linhas }]   defEnc: { destino } (morada de entrega do PDF)
+             encomendas: [{ cid, numero, estado, forn, email, data, enviado, prazo, ref, obs, linhas, dpdf }]   defEnc: { destino } (morada de entrega do PDF)
+             (estado "pendente" = número dado mas envio por confirmar; "enviado" = confirmado)
              artigo: c código, d descrição, f fornecedor, loc id da estante, niv nível,
              u unidade, m mínimo, v valor €, s stock lido do servidor, je já encomendado,
              cm consumo/mês, qs/ns saídas (qt/nº), us última saída, rot rotação
@@ -395,30 +396,68 @@ async function guardarDefEnc(valor){
   }
   DB.defEnc = valor; guardarLocal();
 }
-const encDoServidor = e => ({ numero: e.numero || "", forn: e.fornecedor, email: e.email, data: e.criado_em, prazo: e.prazo || "",
-  ref: e.referencia || "", obs: e.observacoes || "", linhas: e.linhas });
-/* Cria o pedido e devolve-o com o número (gerado no Supabase; na demonstração, aqui).
-   linhas: [{ a, qt }]   extra: { prazo, ref, obs }
-   Não marca os artigos como encomendados: isso faz-se depois de enviar (marcarEncomendado). */
+const encDoServidor = e => ({ cid: e.client_id, numero: e.numero || "", estado: e.estado || "enviado", forn: e.fornecedor, email: e.email,
+  data: e.criado_em, enviado: e.enviado_em || "", prazo: e.prazo || "", ref: e.referencia || "", obs: e.observacoes || "", linhas: e.linhas, dpdf: e.dados_pdf || null });
+/* Pedidos antigos guardados no tablet não têm estado: eram todos enviados */
+const pedEnviado = e => (e.estado || "enviado") === "enviado";
+const ERRO_SQL_PED = "Falta correr o schema.sql novo no Supabase (pedidos por confirmar).";
+/* Colunas do pedido a partir das linhas [{ a, qt }] e de extra { prazo, ref, obs, dpdf } */
+function colunasPedido(email, linhas, extra){
+  return { email: email || null, linhas: linhas.map(l => ({ codigo: l.a.c, descricao: l.a.d, unidade: l.a.u || "", quantidade: l.qt })),
+    prazo: extra.prazo || null, referencia: extra.ref || null, observacoes: extra.obs || null, dados_pdf: extra.dpdf || null };
+}
+/* Põe no registo local (reg) o que veio do servidor, mantendo o mesmo objeto (a janela aberta aponta para ele) */
+function atualizarReg(reg, novo){ Object.assign(reg, novo); guardarLocal(); return reg; }
+/* Cria o pedido "por confirmar" e devolve-o com o número (gerado no Supabase; na demonstração, aqui).
+   linhas: [{ a, qt }]   extra: { prazo, ref, obs, dpdf }
+   Só conta como pedido depois de confirmarPedido(). Não marca os artigos como encomendados. */
 async function criarPedido(forn, email, linhas, extra = {}){
   precisaLigacao();
-  const ls = linhas.map(l => ({ codigo: l.a.c, descricao: l.a.d, unidade: l.a.u || "", quantidade: l.qt }));
+  const col = colunasPedido(email, linhas, extra);
   let reg;
   if (D.modo === "supabase"){
-    const { data, error } = await D.sb.from("encomendas").insert({ client_id: uid(), fornecedor: forn, email: email || null, linhas: ls,
-      prazo: extra.prazo || null, referencia: extra.ref || null, observacoes: extra.obs || null }).select("*").single();
-    if (error) throw new Error(/column/.test(error.message) ? "Falta correr o schema.sql novo no Supabase (número do pedido)." : error.message);
+    const { data, error } = await D.sb.from("encomendas").insert({ client_id: uid(), fornecedor: forn, estado: "pendente", ...col }).select("*").single();
+    if (error) throw new Error(/column|estado/.test(error.message) ? ERRO_SQL_PED : error.message);
     reg = encDoServidor(data);
   } else {
     const d = new Date(), pref = `A${d.getFullYear()}${pad2(d.getMonth() + 1)}`;
     const n = Math.max(0, ...(DB.encomendas || []).filter(e => (e.numero || "").startsWith(pref)).map(e => +e.numero.slice(7) || 0)) + 1;
-    reg = { numero: pref + String(n).padStart(3, "0"), forn, email, data: d.toISOString(), prazo: extra.prazo || "", ref: extra.ref || "", obs: extra.obs || "", linhas: ls };
+    reg = encDoServidor({ client_id: uid(), numero: pref + String(n).padStart(3, "0"), estado: "pendente", fornecedor: forn, criado_em: d.toISOString(), ...col });
   }
   DB.encomendas = [reg, ...(DB.encomendas || [])].slice(0, 300); guardarLocal();
   return reg;
 }
+/* Muda um pedido ainda por confirmar (linhas, email, prazo…), mantendo o número */
+async function alterarPedido(reg, email, linhas, extra = {}){
+  precisaLigacao();
+  const col = colunasPedido(email, linhas, extra);
+  if (D.modo !== "supabase") return atualizarReg(reg, encDoServidor({ client_id: reg.cid, numero: reg.numero, estado: "pendente", fornecedor: reg.forn, criado_em: reg.data, ...col }));
+  const { data, error } = await D.sb.from("encomendas").update(col).eq("client_id", reg.cid).select("*");
+  if (error) throw new Error(error.message);
+  if (!data.length) throw new Error(`O pedido Nº ${reg.numero} já não pode ser mudado (já foi enviado ou anulado, ou foi criado por outro utilizador).`);
+  return atualizarReg(reg, encDoServidor(data[0]));
+}
+/* Confirma que o pedido foi enviado ao fornecedor: a partir daqui conta e fica fechado */
+async function confirmarPedido(reg){
+  precisaLigacao();
+  if (D.modo !== "supabase") return atualizarReg(reg, { estado: "enviado", enviado: new Date().toISOString() });
+  const { data, error } = await D.sb.from("encomendas").update({ estado: "enviado" }).eq("client_id", reg.cid).select("*");
+  if (error) throw new Error(/column|estado/.test(error.message) ? ERRO_SQL_PED : error.message);
+  if (!data.length) throw new Error(`Não foi possível marcar o pedido Nº ${reg.numero} (só quem o criou ou um gestor; ou já foi anulado).`);
+  return atualizarReg(reg, encDoServidor(data[0]));
+}
+/* Anula um pedido que não chegou a ser enviado: é apagado (não fica registado) */
+async function anularPedido(reg){
+  precisaLigacao();
+  if (D.modo === "supabase"){
+    const { data, error } = await D.sb.from("encomendas").delete().eq("client_id", reg.cid).eq("estado", "pendente").select("client_id");
+    if (error) throw new Error(error.message);
+    if (!data.length) throw new Error(`Não foi possível anular o pedido Nº ${reg.numero} (já foi enviado, ou foi criado por outro utilizador).`);
+  }
+  DB.encomendas = (DB.encomendas || []).filter(e => e !== reg && (!reg.cid || e.cid !== reg.cid)); reg.estado = "anulado"; guardarLocal();
+}
 function ultimaEncomenda(codigo){
-  for (const e of DB.encomendas || []){ const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade, numero: e.numero }; }
+  for (const e of DB.encomendas || []){ if (!pedEnviado(e)) continue; const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade, numero: e.numero }; }
   return null;
 }
 

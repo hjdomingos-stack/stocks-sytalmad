@@ -60,13 +60,17 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
   - *Computador Windows*: descarrega um `Pedido_….eml`, um email por enviar com destinatário, assunto, texto e o PDF anexado. Ao abri-lo, abre no Outlook pronto a enviar (se o Outlook não for o programa predefinido, o Windows pergunta com que app abrir). No Chrome, "Abrir sempre ficheiros deste tipo" faz isto sozinho.
   - *Descarregar PDF* e *Copiar texto* para outros casos.
 - **Pré-visualizar**: mostra o PDF dentro da app (também no tablet Android), tal como vai sair, sem gastar número (aparece "(a atribuir)").
-- Depois de enviar, confirma-se e os artigos ficam "Encomendado" com a data e a quantidade; saem da lista sozinhos quando a entrada repõe o stock. Voltar a enviar sem mudar nada usa o mesmo número.
+- **O pedido só fica registado depois de marcado como enviado.** Ao preparar o email (ou descarregar o PDF) o pedido recebe o número mas fica **por confirmar**; a app pergunta "Já enviei · marcar como enviado". Enquanto não se confirma:
+  - a janela mostra uma barra amarela com **Já enviei** e **Não enviei · anular** (anular apaga o pedido: não fica registado);
+  - mudar as quantidades ou os artigos e voltar a enviar mantém o **mesmo número**;
+  - fechando a janela, o pedido aparece em Encomendas → **Pedidos por confirmar**, com os botões *Enviado* e *Anular* (quem o criou ou um gestor).
+- Marcado como enviado, os artigos ficam "Encomendado" com a data e a quantidade (saem da lista sozinhos quando a entrada repõe o stock) e o pedido fica fechado: já não se muda nem se apaga.
 
 **Gestão** (gestor).
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
 - *Fornecedores*: todos os fornecedores dos artigos (e os criados aqui), com email, Cc, NIF, telefone e morada. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os que não têm email ou morada aparecem como "por preencher".
-- *Pedidos*: os pedidos de encomenda criados (nº, data, fornecedor, artigos, prazo), com pesquisa e os botões **Ver** (pré-visualizar) e **PDF** (descarregar de novo).
-- Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos).
+- *Pedidos*: os pedidos de encomenda (nº, estado *Enviado + data* ou *por confirmar*, fornecedor, artigos, prazo), com pesquisa e os botões **Ver** (pré-visualizar) e **PDF** (descarregar de novo). O PDF volta a sair com os dados do fornecedor e a morada de entrega guardados com o pedido (como foram enviados), mesmo que a ficha do fornecedor mude depois.
+- Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos). Um pedido por confirmar que é anulado é apagado; se era o último, o número volta a ser usado no pedido seguinte.
 - *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
 
 ## Perfis e permissões
@@ -132,7 +136,7 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 | `movimentos_historico` | auditoria das correções e anulações (só gestores leem) |
 | `armazem_elementos`, `definicoes` | layout do armazém |
 | `perfis` | quem é gestor |
-| `fornecedores`, `encomendas` | email, NIF e morada de cada fornecedor; pedidos de encomenda (número, prazo, linhas) |
+| `fornecedores`, `encomendas` | email, NIF e morada de cada fornecedor; pedidos de encomenda (número, estado por confirmar/enviado, prazo, linhas, dados do PDF) |
 | `codigos_fornecedor` | códigos de barras dos fornecedores → artigo, unidades por leitura |
 | `v_stock` | stock atual, estado (OK / ENCOMENDAR / NEGATIVO / A ESGOTAR), consumo, rotação |
 | `v_movimentos_orfaos` | movimentos com códigos que não existem nos artigos |
