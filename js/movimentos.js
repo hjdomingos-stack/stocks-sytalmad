@@ -97,8 +97,10 @@ async function abrirCorrecao(m){
        <div>${esc(x.motivo || "")}</div><small class="muted">${dif(x)}</small></div>`).join("");
   } catch (e){ $("#mm-hist").innerHTML = `<p class="muted">Histórico indisponível (${esc(e.message)}).</p>`; }
 }
+/* Na correção também há ENTRADA de ACERTO (sobras das contagens de inventário); no Picar não */
+const TIPOS_CORR = { ENTRADA: ["NORMAL", "DEVOLUÇÃO", "ACERTO"], SAIDA: ["NORMAL", "ACERTO"] };
 function preencherSubtipos(atual){
-  const l = TIPOS[$("#mm-modo").value];
+  const l = TIPOS_CORR[$("#mm-modo").value];
   $("#mm-tipo").innerHTML = l.map(t => `<option ${t === atual ? "selected" : ""}>${t}</option>`).join("");
   $("#mm-ref-l").textContent = $("#mm-modo").value === "ENTRADA" ? "Guia de transporte" : "Obra";
 }
