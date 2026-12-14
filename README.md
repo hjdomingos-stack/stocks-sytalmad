@@ -27,13 +27,14 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Separador | Para quê | Quem |
 |---|---|---|
 | **Picar** | Picar artigos e registar entradas/saídas | todos |
+| **Receção** | Dar entrada do que chegou contra o pedido de encomenda (faltas e a mais) | todos (fechar um pedido: gestor) |
 | **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (atribuir e desenhar: gestor) |
 | **Movimentos** | Procurar entradas e saídas; anular; corrigir | todos (corrigir: gestor) |
 | **Inventário** | Contar uma estante (ou artigos à escolha) e acertar o stock | todos contam (aprovar os acertos: gestor) |
 | **Etiquetas** | Etiquetas dos artigos; folha de comandos da pistola | todos |
 | **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
 | **Exportar** 🔒 | Plano B: CSV para continuar no Excel | só gestor |
-| **Gestão** 🔒 | Artigos (criar, editar, desativar), fornecedores, pedidos e **receção das encomendas**, análises | só gestor |
+| **Gestão** 🔒 | Artigos (criar, editar, desativar), fornecedores, pedidos (com o estado da receção), análises | só gestor |
 | **Definições** | Nome do tablet, opções, teste da pistola; endereço do Supabase só para o gestor (*Avançado*) ou enquanto a app não está ligada | todos |
 
 **Picar.** Um código de barras por artigo (o mesmo para entradas e saídas).
@@ -72,12 +73,15 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
 - *Fornecedores*: todos os fornecedores dos artigos (e os criados aqui), com email, Cc, NIF, telefone e morada. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os que não têm email ou morada aparecem como "por preencher".
 - *Pedidos*: os pedidos de encomenda (nº, estado *Enviado + data* ou *por confirmar*, fornecedor, artigos, prazo), com pesquisa e os botões **Ver** (pré-visualizar) e **PDF** (descarregar de novo). O PDF volta a sair com os dados do fornecedor e a morada de entrega guardados com o pedido (como foram enviados), mesmo que a ficha do fornecedor mude depois.
-- **Receção contra a encomenda** (só gestores): quando a mercadoria chega, Gestão → Pedidos → **Receber** no pedido (o filtro *Por receber* mostra só os que esperam mercadoria; picar um artigo na lista mostra os pedidos onde ele está). Na janela:
-  - escreve-se a guia de transporte e a data; para cada artigo vê-se *encomendado*, *já recebido* e *falta*;
-  - pica-se o que chegou: cada leitura soma 1 (uma caixa com código do fornecedor soma as unidades da caixa); também se escreve a quantidade ou se toca em **Tudo**. Um artigo que não está no pedido é recusado;
-  - o resumo mostra o que fica completo, o que fica **com falta** e o que vem **a mais**; **Registar entrada** cria as entradas (com a guia e o nº do pedido) de uma só vez;
-  - o pedido fica *por receber* → *parcial* → *recebido*. Pode receber-se em várias vezes (várias guias). Se o resto não vem: **Fechar pedido** (com motivo; fica quem e quando); um pedido fechado pode reabrir-se.
-  - As entradas normais do Picar continuam a funcionar como antes e não ficam ligadas a pedidos.
+- O filtro *Por receber* mostra os pedidos à espera de mercadoria, com o estado da receção; **Receber** abre o pedido no separador Receção.
+
+**Receção** (todos). Quando chega mercadoria de um pedido de encomenda:
+- **Escolher o pedido**: picar logo uma caixa do que chegou (a app procura os pedidos à espera que têm esse artigo; se só há um, abre-o e a leitura já conta; se há vários, mostra-os para tocar no que vem na guia); ou escrever o nº do pedido que vem na guia (basta o fim: **4** para A202612004) ou o fornecedor; ou tocar no pedido na lista.
+- **Guia de transporte** (escreve-se, ou pica-se se tiver código de barras) e a data; para cada artigo vê-se *encomendado*, *já recebido* e *falta*.
+- **Picar o que chegou**: cada leitura soma 1 (uma caixa com código do fornecedor soma as unidades da caixa); também se escreve a quantidade ou se toca em **Tudo**. Um artigo que não está no pedido: a app pergunta se é para dar entrada na mesma (fica uma entrada normal, com a guia, sem ligação ao pedido).
+- O resumo mostra o que fica completo, o que fica **com falta** e o que vem **a mais**; **Registar entrada** (ou o código `#CONFIRMAR`) cria as entradas com a guia e o nº do pedido. Funciona sem rede, como o Picar (as entradas ficam na fila do tablet).
+- O pedido fica *por receber* → *parcial* → *recebido*. Pode receber-se em várias vezes (várias guias). Se o resto não vem, um **gestor** fecha o pedido (com motivo; fica quem e quando) e pode reabri-lo.
+- As entradas normais do Picar continuam a funcionar como antes e não ficam ligadas a pedidos.
 - Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos). Um pedido por confirmar que é anulado é apagado; se era o último, o número volta a ser usado no pedido seguinte.
 - *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
 
@@ -97,7 +101,8 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Exportar (plano B) | | ✓ |
 | Dados do fornecedor (NIF, morada…) nos pedidos | ✓ (na encomenda) | ✓ (e em Gestão → Fornecedores) |
 | Morada de entrega ("Entregar em") dos pedidos | | ✓ |
-| Receção contra a encomenda (receber, fechar, reabrir) | | ✓ |
+| Receção contra a encomenda (dar entrada do que chegou) | ✓ | ✓ |
+| Fechar / reabrir a receção de um pedido | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
 | Desligar / mudar esse código | quem o ligou | ✓ |
 | Ver valores em € | | ✓ |
@@ -208,7 +213,7 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Saber onde está um artigo | Mapa → picar o artigo (a estante pisca) |
 | Pôr artigos numa estante | gestor: Mapa → tocar na estante → *Atribuir artigos* → picar |
 | Encomendar | Encomendas → procurar ou **Encomendar** → quantidades → **Enviar por email (Outlook)** (PDF com nº de pedido) |
-| Receber uma encomenda | gestor: Gestão → Pedidos → *Por receber* → **Receber** → guia → picar → **Registar entrada** |
+| Receber uma encomenda | Receção → picar uma caixa (ou escrever o fim do nº do pedido) → guia → picar → **Registar entrada** |
 | Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
 | Contar uma estante | Inventário → escolher a estante → **Começar a contar** → picar cada artigo (teclado: total contado) → **Terminar e enviar** |
 | Acertar o stock depois de uma contagem | gestor: Inventário → **Rever e aprovar** → escolher as diferenças a acertar → **Aprovar** (ou **Rejeitar** com motivo) |

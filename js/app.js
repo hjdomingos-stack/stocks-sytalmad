@@ -12,7 +12,7 @@
      js/mapa.js        mapa 2D do armazém
      js/movimentos.js  ecrã Movimentos: procurar, anular, corrigir (gestor)
      js/gestao.js      Encomendas (todos) e Gestão (artigos, análises; só gestores)
-     js/rececao.js     receção contra a encomenda (só gestores; Gestão → Pedidos → Receber)
+     js/rececao.js     separador Receção: dar entrada do que chegou contra o pedido de encomenda (todos)
      js/inventario.js  Inventário: contagens (todos) e aprovação dos acertos (gestores)
      js/app.js         este ficheiro
 
@@ -63,7 +63,7 @@ document.addEventListener("keydown", e => {
       if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
       alvo.blur();
     } else e.preventDefault();
-    if ($(".modal.on") && !campo && !["#m-enc", "#m-assoc", "#m-rec"].some(s => $(s).classList.contains("on"))) return;
+    if ($(".modal.on") && !campo && !["#m-enc", "#m-assoc"].some(s => $(s).classList.contains("on"))) return;
     if (txt.trim()) lido(txt); else if (pend && !campo && vista === "picar" && CTX.modo !== "ESCOLHER") confirmar();
     return;
   }
@@ -89,9 +89,6 @@ function lido(txt){
     // Códigos do fornecedor (opção em Definições). Desligada: fica como antes, só as nossas etiquetas.
     const cf = OPC.codforn && CODIGOS.get(k), a = cf && DB.artigos.find(x => x.c === cf.c);
     if (a) return escolher(a, cf);                                     // código do fornecedor já conhecido
-    if ($("#m-rec").classList.contains("on")){                          // na receção: caixa do fornecedor nova?
-      if (OPC.codforn) return abrirAssociar(txt.trim());
-      som("erro"); return toast("Código não encontrado: " + txt, true); }
     if (vista === "gestao" && D.gestor){ som("bip"); return abrirArtigo(null, txt.trim()); }
     if (OPC.codforn && !$("#m-enc").classList.contains("on")) return abrirAssociar(txt.trim());   // código novo: a que artigo corresponde?
     som("erro"); toast("Código não encontrado: " + txt, true); return; }
@@ -101,8 +98,8 @@ function lido(txt){
 /* cf (opcional) = código do fornecedor lido: cada leitura vale cf.un unidades */
 function escolher(a, cf){
   if ($("#m-enc").classList.contains("on")) return adicionarEnc(a);    // a pistola acrescenta à encomenda aberta
-  if ($("#m-rec").classList.contains("on")) return Rec.lido(a, cf);   // receção: soma ao que chegou
   fecharModais();
+  if (vista === "rececao") return Rec.lido(a, cf);                     // receção: abre o pedido / soma ao que chegou
   if (vista === "mapa") return Mapa.lido(a);
   if (vista === "gestao" && G.aba === "pedidos"){ som("bip"); $("#g-ped-busca").value = a.c; return renderGPedidos(); }   // em que pedidos está?
   if (vista === "inventario") return Inv.lido(a, cf);                  // a contar: a leitura soma ao artigo
@@ -112,6 +109,10 @@ function escolher(a, cf){
   selecionar(a, cf);
 }
 function comando(k){
+  if (vista === "rececao" && (k === "#CONFIRMAR" || k === "#CANCELAR")){   // na receção: registar / voltar à lista
+    if (!REC) return;
+    som("bip"); return k === "#CONFIRMAR" ? Rec.registar() : Rec.voltar();
+  }
   if (k === "#ENTRADA" || k === "#SAIDA"){
     if (pend && CTX.modo === "ESCOLHER") return confirmar(false, k.slice(1));   // no modo ESCOLHER o código de comando escolhe a direção
     mudarModo(k.slice(1)); som("bip"); }
@@ -354,8 +355,8 @@ const COMANDOS = [
   ["#ENTRADA", "ENTRADA", "Com um artigo picado (modo Escolher): regista-o como entrada. Sem artigo: passa ao modo Entrada, e todas as leituras seguintes são entradas."],
   ["#SAIDA", "SAÍDA", "Com um artigo picado (modo Escolher): regista-o como saída. Sem artigo: passa ao modo Saída."],
   ["#ESCOLHER", "MODO ESCOLHER", "Volta ao modo normal: pica-se o artigo e escolhe-se entrada ou saída."],
-  ["#CONFIRMAR", "CONFIRMAR", "Confirma o artigo picado (nos modos Entrada e Saída)."],
-  ["#CANCELAR", "CANCELAR", "Larga o artigo picado sem registar nada."]];
+  ["#CONFIRMAR", "CONFIRMAR", "Confirma o artigo picado (nos modos Entrada e Saída). Na Receção, regista a entrada."],
+  ["#CANCELAR", "CANCELAR", "Larga o artigo picado sem registar nada. Na Receção, volta à lista dos pedidos."]];
 let eAba = "artigos";
 function mostrarEAba(a){
   eAba = a; $$("[data-eaba]").forEach(b => b.classList.toggle("on", b.dataset.eaba === a));
@@ -411,7 +412,7 @@ function imprimir(modo){
    quantas unidades vale cada leitura. Ver associarCodigo() em dados.js.
    --------------------------------------------------------------------- */
 function abrirAssociar(txt){
-  fecharModais(["m-rec"]); som("bip");       // a receção (se aberta) fica por baixo
+  fecharModais(); som("bip");
   ASSOC = { txt };
   $("#as-cod").textContent = chave(txt); $("#as-un").value = "1"; $("#as-busca").value = ""; $("#as-erro").textContent = "";
   renderAssociar();
@@ -424,7 +425,7 @@ function renderAssociar(){
 }
 /* leitura com a janela aberta: deve ser a etiqueta do artigo (ou outro código do fornecedor já conhecido) */
 function lidoAssoc(k){
-  if (k.startsWith("#")){ if (k === "#CANCELAR") fecharModais(["m-rec"]); return; }
+  if (k.startsWith("#")){ if (k === "#CANCELAR") fecharModais(); return; }
   const lista = INDICE.get(k), cf = CODIGOS.get(k);
   if (lista && lista.length === 1) return associarA(lista[0]);
   if (lista){ $("#as-busca").value = k; renderAssociar(); som("bip"); return; }
@@ -476,9 +477,9 @@ function aplicarPapel(){
 }
 /* Título e subtítulo de cada separador (no topo do ecrã) */
 const TITULOS = {
-  picar: ["Picar", "Pique o código de barras do artigo"], mapa: ["Mapa", "Onde está cada artigo no armazém"],
+  picar: ["Picar", "Pique o código de barras do artigo"], rececao: ["Receção", "Dar entrada do que chegou, contra o pedido de encomenda"], mapa: ["Mapa", "Onde está cada artigo no armazém"],
   movs: ["Movimentos", "Entradas e saídas registadas"], inventario: ["Inventário", "Contar o que está nas prateleiras e acertar o stock"], etiquetas: ["Etiquetas", "Etiquetas dos artigos e folha de comandos"],
-  encomendas: ["Encomendas", "Artigos abaixo do mínimo e pedidos aos fornecedores"], gestao: ["Gestão", "Artigos, fornecedores, pedidos e receção, análises"],
+  encomendas: ["Encomendas", "Artigos abaixo do mínimo e pedidos aos fornecedores"], gestao: ["Gestão", "Artigos, fornecedores, pedidos e análises"],
   exportar: ["Exportar", "Plano B: continuar no Excel"], config: ["Definições", "Ligação, opções do tablet e teste da pistola"] };
 async function irPara(v){
   if (["gestao", "exportar"].includes(v) && !D.gestor) return toast("Só para gestores", true);
@@ -493,6 +494,7 @@ async function irPara(v){
   if (v === "picar") render();
   if (v === "movs") renderMovs();
   if (v === "inventario") Inv.render();
+  if (v === "rececao") Rec.render();
   if (v === "etiquetas") renderEtiquetas();
   if (v === "encomendas") renderEncomendas();
   if (v === "gestao") renderGestao();
@@ -502,7 +504,7 @@ async function irPara(v){
 }
 
 document.addEventListener("click", async e => {
-  const b = e.target.closest("button,[data-fechar],[data-gart],[data-gforn],[data-invsel]"); if (!b) return;
+  const b = e.target.closest("button,[data-fechar],[data-gart],[data-gforn],[data-invsel],[data-rcped]"); if (!b) return;
   const d = b.dataset;
   if (!b.closest(".modal, #mapa-painel")) b.blur();
   try {
@@ -544,9 +546,12 @@ document.addEventListener("click", async e => {
     else if (d.gforn) abrirFornecedor(d.gforn);
     else if (d.gped) await pdfDoPedido(DB.encomendas[+d.gped]);
     else if (d.gpedver) await pdfDoPedido(DB.encomendas[+d.gpedver], true);
-    else if (d.gprec) await Rec.abrir(DB.encomendas[+d.gprec]);
+    else if (d.gprec) await Rec.abrir(DB.encomendas[+d.gprec]);          // Gestão → Pedidos → Receber: abre no separador Receção
     else if (d.gpedf){ G.pedf = d.gpedf; renderGPedidos(); }
+    // receção (js/rececao.js)
     else if (d.rectudo) Rec.tudo(+d.rectudo);
+    else if (d.rcped){ const p = DB.encomendas.find(x => x.cid === d.rcped); if (p){ const lt = REC_ESCOLHA; await Rec.abrir(p, lt && { a: lt.a, cf: lt.cf }); } }
+    else if (d.rcpicar){ const a = artigoPorCodigo(d.rcpicar); Rec.aviso(""); await irPara("picar"); if (a) selecionar(a); }
     else if (d.pedok){ const p = DB.encomendas.find(x => x.cid === d.pedok);
       if (p && await pergunta(`Confirma que o pedido Nº ${p.numero} foi enviado a ${p.forn}?`, { sim: "Sim, foi enviado" })) await marcarPedidoEnviado(p); }
     else if (d.pedanul){ const p = DB.encomendas.find(x => x.cid === d.pedanul); if (p) await anularPedidoPerg(p); }
@@ -574,6 +579,8 @@ document.addEventListener("click", async e => {
       case "ma-cb-add": await acrescentarCodArtigo(); break;
       case "b-procurar": abrirProcura(); break;
       case "mr-registar": await Rec.registar(); break;
+      case "rc-voltar": await Rec.voltar(); break;
+      case "rc-esc-cancelar": REC_ESCOLHA = null; Rec.renderLista(); break;
       case "mr-tudo": Rec.tudo(); break;
       case "mr-fechar-ped": await Rec.fecharPed(); break;
       case "mr-reabrir": await Rec.reabrir(); break;

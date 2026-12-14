@@ -476,6 +476,26 @@ td.acoes .btn{min-height:38px;padding:7px 12px;margin-left:4px;box-shadow:none;b
 .mr-tab tr.ja-completo td{color:var(--ink3)}
 .mr-tab .me-qt{width:96px}
 .mr-tab td.falta{color:var(--saida);font-weight:750}
+/* separador Receção (js/rececao.js) */
+#v-rececao{--accent:var(--entrada);--accent-s:var(--entrada-s)}
+.rc-novo{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 24px;margin-bottom:16px}
+.rc-novo>div:first-child{flex:1 1 380px}
+.rc-novo p{margin:6px 0 0;color:var(--ink2);max-width:72ch}
+.rc-novo .barra{margin:0}
+.rc-novo #rc-num{min-width:300px;font-size:18px}
+tr.rc-l{cursor:pointer}
+tr.rc-l:active td{background:var(--entrada-s)}
+td.rc-n{font-size:17px}
+.alerta.ok{background:var(--entrada-s);color:var(--entrada)}
+.alerta .btn{margin-left:8px}
+#rc-aviso{margin:0 0 14px}
+.forn-cab .btn{margin-left:8px}
+.rc-cab{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:16px;padding:16px 20px}
+.rc-tit{flex:1 1 380px}
+.rc-tit p{margin:6px 0 0}
+.rc-corpo{padding:18px 20px}
+.rc-pe{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}
+.mr-tab tr.rc-fora td{background:var(--saida-s)}
 /* Coluna Receção da lista de pedidos: estado em cima, botão Receber / Ver receção por baixo */
 .ped-rec .btn{display:flex;margin-top:6px;min-height:38px;padding:7px 14px;white-space:nowrap}
 .mr-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px}

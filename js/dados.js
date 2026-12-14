@@ -117,7 +117,8 @@ async function anularMovimento(id){
 const porEnviar = () => D.modo === "supabase" ? MOVS.filter(m => !m.enviadoEm) : [];
 const linhaServidor = m => ({
   client_id: m.id, tipo: m.modo, subtipo: m.tipo, codigo: m.c, data: m.data, quantidade: m.qt,
-  referencia: m.ref || null, observacoes: m.obs || null, origem: "tablet", dispositivo: D.cfg.dispositivo || null
+  referencia: m.ref || null, observacoes: m.obs || null, origem: "tablet", dispositivo: D.cfg.dispositivo || null,
+  ...(m.enc ? { encomenda: m.enc } : {})         // receção: nº do pedido a que a entrada corresponde
 });
 
 let _tEnvio;
@@ -474,14 +475,18 @@ function ultimaEncomenda(codigo){
 }
 
 /* ---------------------------------------------------------------------
-   Receção contra a encomenda (só gestores; ecrã em js/rececao.js)
-   As entradas registadas na receção ficam ligadas ao pedido (movimentos.encomenda).
-   RECEBIDO: nº do pedido → Map(código → quantidade já recebida), lido da vista
-   v_rececao (no modo demonstração, calculado com os movimentos do tablet).
+   Receção contra a encomenda (separador Receção, todos; ecrã em js/rececao.js)
+   As entradas registadas na receção ficam ligadas ao pedido (movimentos.encomenda)
+   e vão pela fila do tablet, como as do Picar (funcionam sem rede).
+   RECEBIDO: nº do pedido → Map(código → quantidade já recebida), lido das entradas
+   ligadas ao pedido no servidor. A isso somam-se as entradas deste tablet que o
+   servidor ainda não tinha quando se leu (comparadas pelo client_id, para nunca
+   contarem a dobrar). No modo demonstração, só os movimentos do tablet.
    --------------------------------------------------------------------- */
 let RECEBIDO = new Map();
+const RECEBIDO_IDS = new Map();      // nº do pedido → Set(client_id) das entradas que vieram do servidor
 const ERRO_SQL_REC = "Falta correr o schema.sql novo no Supabase (receção das encomendas).";
-/* Lê o que já chegou. numeros: só destes pedidos (omitido = todos os enviados) */
+/* Lê o que já chegou. numeros: só destes pedidos (omitido = todos os pedidos enviados) */
 async function lerRecebido(numeros){
   if (D.modo !== "supabase"){
     RECEBIDO = new Map();
@@ -490,15 +495,25 @@ async function lerRecebido(numeros){
     }
     return RECEBIDO;
   }
-  let q = D.sb.from("v_rececao").select("numero,codigo,recebido");
-  if (numeros) q = q.in("numero", numeros);
-  const { data, error } = await q;
-  if (error) throw new Error(/PGRST205|42P01/.test(error.code) ? ERRO_SQL_REC : error.message);
-  if (numeros) numeros.forEach(n => RECEBIDO.delete(n)); else RECEBIDO = new Map();
-  for (const x of data){ const r = RECEBIDO.get(x.numero) || new Map(); r.set(x.codigo, +x.recebido); RECEBIDO.set(x.numero, r); }
+  numeros = numeros || (DB.encomendas || []).filter(e => pedEnviado(e) && e.numero).map(e => e.numero);
+  if (!numeros.length) return RECEBIDO;
+  let rows;
+  try {
+    rows = await todas(() => D.sb.from("movimentos").select("id,client_id,codigo,quantidade,encomenda")
+      .in("encomenda", numeros).eq("tipo", "ENTRADA").eq("anulado", false).order("id"));
+  } catch (error){ throw new Error(/encomenda/.test(error.message || "") ? ERRO_SQL_REC : error.message || String(error)); }
+  numeros.forEach(n => { RECEBIDO.set(n, new Map()); RECEBIDO_IDS.set(n, new Set()); });
+  for (const x of rows){ const r = RECEBIDO.get(x.encomenda); r.set(x.codigo, (r.get(x.codigo) || 0) + +x.quantidade); RECEBIDO_IDS.get(x.encomenda).add(x.client_id); }
   return RECEBIDO;
 }
-const recebidoDe = (e, codigo) => RECEBIDO.get(e.numero)?.get(codigo) || 0;
+/* Quanto já chegou de um artigo de um pedido: servidor + entradas deste tablet que o servidor ainda não tinha */
+function recebidoDe(e, codigo){
+  let r = RECEBIDO.get(e.numero)?.get(codigo) || 0;
+  if (D.modo !== "supabase") return r;
+  const ids = RECEBIDO_IDS.get(e.numero);
+  for (const m of MOVS) if (m.enc === e.numero && m.c === codigo && m.modo === "ENTRADA" && !m.anulado && !ids?.has(m.id)) r += m.qt;
+  return r;
+}
 /* Estado da receção de um pedido enviado: "fechada" | "recebido" | "parcial" | "por receber" */
 function estadoRececao(e){
   if (!pedEnviado(e) || !e.numero) return "";
@@ -506,23 +521,13 @@ function estadoRececao(e){
   const n = e.linhas.filter(l => recebidoDe(e, l.codigo) >= +l.quantidade - 1e-9).length;
   return n === e.linhas.length ? "recebido" : e.linhas.some(l => recebidoDe(e, l.codigo) > 0) ? "parcial" : "por receber";
 }
-/* Regista as entradas da receção de uma vez (ou entram todas ou nenhuma).
-   linhas: [{ c, d, qt }]  guia: guia de transporte  data: AAAA-MM-DD */
-async function registarRececao(e, linhas, guia, data){
-  if (!D.gestor) throw new Error("Só um gestor faz a receção das encomendas.");
-  precisaLigacao();
-  const obs = `Receção do pedido ${e.numero}`;
-  if (D.modo === "supabase"){
-    const rows = linhas.map(l => ({ client_id: uid(), tipo: "ENTRADA", subtipo: "NORMAL", codigo: l.c, data, quantidade: l.qt, referencia: guia || null,
-      observacoes: obs, origem: "tablet", dispositivo: D.cfg.dispositivo || null, encomenda: e.numero }));
-    const { error } = await D.sb.from("movimentos").insert(rows);
-    if (error) throw new Error(/encomenda/.test(error.message) && /column/.test(error.message) ? ERRO_SQL_REC : error.message);
-    await carregarServidor();
-    await lerRecebido([e.numero]);
-    return;
-  }
-  for (const l of linhas) novoMovimento({ modo: "ENTRADA", c: l.c, d: l.d, data, qt: l.qt, ref: guia || "", tipo: "NORMAL", obs, enc: e.numero });
-  await lerRecebido();
+/* Regista as entradas da receção (operadores e gestores). Vão pela fila do tablet, como no Picar.
+   linhas: [{ c, d, qt, fora }]  fora = artigo que não está no pedido: entrada normal, sem ligação ao pedido
+   guia: guia de transporte  data: AAAA-MM-DD */
+function registarRececao(e, linhas, guia, data){
+  for (const l of linhas) novoMovimento({ modo: "ENTRADA", c: l.c, d: l.d, data, qt: l.qt, ref: guia || "", tipo: "NORMAL",
+    obs: l.fora ? `Chegou com o pedido ${e.numero} (fora do pedido)` : `Receção do pedido ${e.numero}`, ...(l.fora ? {} : { enc: e.numero }) });
+  if (D.modo !== "supabase") return lerRecebido();
 }
 /* Fecha a receção de um pedido (o resto já não vem) ou reabre-a (reabrir = true). Só gestores. */
 async function fecharRececao(e, motivo, reabrir = false){
@@ -546,7 +551,8 @@ async function fecharRececao(e, motivo, reabrir = false){
 const COLS_MOV = "id,client_id,tipo,subtipo,codigo,data,quantidade,referencia,cod_documento,observacoes,origem,dispositivo,criado_em,anulado,anulado_motivo,alterado_em,alterado_motivo";
 const movDoServidor = r => ({ id: r.client_id, sid: r.id, modo: r.tipo, tipo: r.subtipo, c: r.codigo, data: r.data, qt: +r.quantidade, ref: r.referencia || "",
   doc: r.cod_documento || "", obs: r.observacoes || "", origem: r.origem, disp: r.dispositivo || "", ts: Date.parse(r.criado_em),
-  anulado: r.anulado, anuladoMotivo: r.anulado_motivo || "", alteradoEm: r.alterado_em, alteradoMotivo: r.alterado_motivo || "" });
+  anulado: r.anulado, anuladoMotivo: r.anulado_motivo || "", alteradoEm: r.alterado_em, alteradoMotivo: r.alterado_motivo || "",
+  ...(r.encomenda ? { enc: r.encomenda } : {}) });
 
 /* f = { de, ate, q, tipo }  →  { lista, aviso }  (os do tablet ainda por enviar entram sempre) */
 async function procurarMovimentos(f){
