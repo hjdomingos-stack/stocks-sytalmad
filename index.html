@@ -249,9 +249,15 @@
     <!-- Pedidos de encomenda já criados (número, fornecedor, artigos); dá para voltar a gerar o PDF -->
     <div class="g-aba" id="g-pedidos" hidden>
       <div class="barra">
-        <input class="input" id="g-ped-busca" placeholder="Procurar nº do pedido, fornecedor ou artigo…" autocomplete="off">
+        <span class="grupo chips">
+          <button class="chip on" data-gpedf="todos">Todos</button>
+          <button class="chip" data-gpedf="receber">Por receber</button>
+        </span>
+        <input class="input" id="g-ped-busca" placeholder="Procurar nº do pedido, fornecedor ou artigo (ou pique)…" autocomplete="off">
         <span class="esp"></span><span class="muted" id="g-ped-info"></span>
       </div>
+      <p class="alerta" id="g-ped-aviso" hidden></p>
+      <p class="muted nota">Quando a mercadoria chegar: <b>Receber</b> no pedido, picar o que chegou e registar a entrada. Picar um artigo aqui mostra os pedidos onde ele está.</p>
       <div class="scroll" id="g-ped-tab"></div>
     </div>
 
@@ -364,6 +370,27 @@
 <div class="modal" id="m-procurar"><div class="caixa">
   <div class="cab"><input id="m-busca" placeholder="Código ou descrição…" autocomplete="off"><button class="btn" data-fechar>Fechar</button></div>
   <div class="corpo" id="m-res"></div>
+</div></div>
+
+<!-- Receção contra a encomenda (só gestores): ver js/rececao.js. Fica antes da m-assoc para
+     esta (código do fornecedor novo, picado na receção) aparecer por cima. -->
+<div class="modal" id="m-rec"><div class="caixa larga">
+  <div class="cab"><b id="mr-tit">Receção</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <div class="corpo">
+    <p class="muted" id="mr-info"></p>
+    <div class="me-para">
+      <label class="campo-f"><span>Guia de transporte</span><input id="mr-guia" autocomplete="off" placeholder="nº da guia (recomendado)"></label>
+      <label class="campo-f"><span>Data da entrada</span><input id="mr-data" type="date"></label>
+    </div>
+    <p class="muted nota">Pique as caixas que chegaram (cada leitura soma; uma caixa do fornecedor soma as unidades da caixa) ou escreva em «Chegou agora». Só se regista o que tiver quantidade.</p>
+    <div class="scroll"><table class="me-tab mr-tab" id="mr-tab"></table></div>
+    <div class="mr-resumo" id="mr-resumo"></div>
+  </div>
+  <div class="pe"><span class="erro" id="mr-erro"></span>
+    <button class="btn" id="mr-reabrir" hidden>Reabrir a receção</button>
+    <button class="btn perigo" id="mr-fechar-ped">Fechar pedido (o resto não vem)</button>
+    <button class="btn" id="mr-tudo">Chegou tudo o que falta</button>
+    <button class="btn pri" id="mr-registar">Registar entrada</button></div>
 </div></div>
 
 <!-- Código desconhecido (ex.: caixa do fornecedor): ligar a um artigo. Ver abrirAssociar() em app.js -->
@@ -525,6 +552,7 @@
 <script src="js/movimentos.js"></script>
 <script src="js/pedido-pdf.js"></script>
 <script src="js/gestao.js"></script>
+<script src="js/rececao.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

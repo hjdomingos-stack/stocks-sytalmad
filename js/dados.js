@@ -8,7 +8,7 @@
    Variáveis globais (cópia local):
      DB      { artigos, inativos, obras, fornecedores, encomendas, codigos, defEnc, kpi, orfaos, geradoEm }
              fornecedores: nome → { email, cc, nif, morada, localidade, telefone }
-             encomendas: [{ cid, numero, estado, forn, email, data, enviado, prazo, ref, obs, linhas, dpdf }]   defEnc: { destino } (morada de entrega do PDF)
+             encomendas: [{ cid, numero, estado, forn, email, data, enviado, prazo, ref, obs, linhas, dpdf, recFechada, recPor, recMotivo }]   defEnc: { destino } (morada de entrega do PDF)
              (estado "pendente" = número dado mas envio por confirmar; "enviado" = confirmado)
              porId/por: quem criou (id e nome ou email); envPor: quem confirmou o envio
              artigo: c código, d descrição, f fornecedor, loc id da estante, niv nível,
@@ -401,7 +401,9 @@ async function guardarDefEnc(valor){
 }
 const encDoServidor = e => ({ cid: e.client_id, numero: e.numero || "", estado: e.estado || "enviado", forn: e.fornecedor, email: e.email,
   porId: e.criado_por || "", por: e.criado_por_nome || "", envPor: e.enviado_por_nome || "",
-  data: e.criado_em, enviado: e.enviado_em || "", prazo: e.prazo || "", ref: e.referencia || "", obs: e.observacoes || "", linhas: e.linhas, dpdf: e.dados_pdf || null });
+  data: e.criado_em, enviado: e.enviado_em || "", prazo: e.prazo || "", ref: e.referencia || "", obs: e.observacoes || "", linhas: e.linhas, dpdf: e.dados_pdf || null,
+  // receção fechada (sem ter chegado tudo): quando, por quem e porquê
+  recFechada: e.rececao_fechada_em || "", recPor: e.rececao_fechada_por_nome || "", recMotivo: e.rececao_motivo || "" });
 /* Pedidos antigos guardados no tablet não têm estado: eram todos enviados */
 const pedEnviado = e => (e.estado || "enviado") === "enviado";
 /* Quem pode marcar como enviado ou anular um pedido por confirmar: quem o criou ou um gestor (regra no Supabase) */
@@ -469,6 +471,70 @@ async function anularPedido(reg){
 function ultimaEncomenda(codigo){
   for (const e of DB.encomendas || []){ if (!pedEnviado(e)) continue; const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade, numero: e.numero }; }
   return null;
+}
+
+/* ---------------------------------------------------------------------
+   Receção contra a encomenda (só gestores; ecrã em js/rececao.js)
+   As entradas registadas na receção ficam ligadas ao pedido (movimentos.encomenda).
+   RECEBIDO: nº do pedido → Map(código → quantidade já recebida), lido da vista
+   v_rececao (no modo demonstração, calculado com os movimentos do tablet).
+   --------------------------------------------------------------------- */
+let RECEBIDO = new Map();
+const ERRO_SQL_REC = "Falta correr o schema.sql novo no Supabase (receção das encomendas).";
+/* Lê o que já chegou. numeros: só destes pedidos (omitido = todos os enviados) */
+async function lerRecebido(numeros){
+  if (D.modo !== "supabase"){
+    RECEBIDO = new Map();
+    for (const m of MOVS) if (m.enc && m.modo === "ENTRADA" && !m.anulado){
+      const r = RECEBIDO.get(m.enc) || new Map(); r.set(m.c, (r.get(m.c) || 0) + m.qt); RECEBIDO.set(m.enc, r);
+    }
+    return RECEBIDO;
+  }
+  let q = D.sb.from("v_rececao").select("numero,codigo,recebido");
+  if (numeros) q = q.in("numero", numeros);
+  const { data, error } = await q;
+  if (error) throw new Error(/PGRST205|42P01/.test(error.code) ? ERRO_SQL_REC : error.message);
+  if (numeros) numeros.forEach(n => RECEBIDO.delete(n)); else RECEBIDO = new Map();
+  for (const x of data){ const r = RECEBIDO.get(x.numero) || new Map(); r.set(x.codigo, +x.recebido); RECEBIDO.set(x.numero, r); }
+  return RECEBIDO;
+}
+const recebidoDe = (e, codigo) => RECEBIDO.get(e.numero)?.get(codigo) || 0;
+/* Estado da receção de um pedido enviado: "fechada" | "recebido" | "parcial" | "por receber" */
+function estadoRececao(e){
+  if (!pedEnviado(e) || !e.numero) return "";
+  if (e.recFechada) return "fechada";
+  const n = e.linhas.filter(l => recebidoDe(e, l.codigo) >= +l.quantidade - 1e-9).length;
+  return n === e.linhas.length ? "recebido" : e.linhas.some(l => recebidoDe(e, l.codigo) > 0) ? "parcial" : "por receber";
+}
+/* Regista as entradas da receção de uma vez (ou entram todas ou nenhuma).
+   linhas: [{ c, d, qt }]  guia: guia de transporte  data: AAAA-MM-DD */
+async function registarRececao(e, linhas, guia, data){
+  if (!D.gestor) throw new Error("Só um gestor faz a receção das encomendas.");
+  precisaLigacao();
+  const obs = `Receção do pedido ${e.numero}`;
+  if (D.modo === "supabase"){
+    const rows = linhas.map(l => ({ client_id: uid(), tipo: "ENTRADA", subtipo: "NORMAL", codigo: l.c, data, quantidade: l.qt, referencia: guia || null,
+      observacoes: obs, origem: "tablet", dispositivo: D.cfg.dispositivo || null, encomenda: e.numero }));
+    const { error } = await D.sb.from("movimentos").insert(rows);
+    if (error) throw new Error(/encomenda/.test(error.message) && /column/.test(error.message) ? ERRO_SQL_REC : error.message);
+    await carregarServidor();
+    await lerRecebido([e.numero]);
+    return;
+  }
+  for (const l of linhas) novoMovimento({ modo: "ENTRADA", c: l.c, d: l.d, data, qt: l.qt, ref: guia || "", tipo: "NORMAL", obs, enc: e.numero });
+  await lerRecebido();
+}
+/* Fecha a receção de um pedido (o resto já não vem) ou reabre-a (reabrir = true). Só gestores. */
+async function fecharRececao(e, motivo, reabrir = false){
+  if (!D.gestor) throw new Error("Só um gestor faz a receção das encomendas.");
+  precisaLigacao();
+  if (!reabrir && !motivo) throw new Error("Indique o motivo.");
+  if (D.modo === "supabase"){
+    const { data, error } = await D.sb.rpc("fechar_rececao", { p_numero: e.numero, p_motivo: motivo || null, p_reabrir: reabrir });
+    if (error) throw new Error(/PGRST202|42883/.test(error.code) ? ERRO_SQL_REC : error.message);
+    return atualizarReg(e, encDoServidor(data));
+  }
+  return atualizarReg(e, reabrir ? { recFechada: "", recPor: "", recMotivo: "" } : { recFechada: new Date().toISOString(), recPor: nomeLigado(), recMotivo: motivo });
 }
 
 /* ---------------------------------------------------------------------

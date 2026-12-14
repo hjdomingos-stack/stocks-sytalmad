@@ -96,7 +96,10 @@ alter table public.movimentos add column if not exists anulado_motivo  text;
 alter table public.movimentos add column if not exists alterado_em     timestamptz;
 alter table public.movimentos add column if not exists alterado_por    uuid;
 alter table public.movimentos add column if not exists alterado_motivo text;   -- o cliente envia-o em cada correção
+-- Receção contra a encomenda: nº do pedido (encomendas.numero) a que a entrada corresponde
+alter table public.movimentos add column if not exists encomenda       text;
 create index if not exists movimentos_codigo_idx on public.movimentos (codigo);
+create index if not exists movimentos_encomenda_idx on public.movimentos (encomenda) where encomenda is not null;
 create index if not exists movimentos_data_idx   on public.movimentos (data);
 
 -- O histórico do Excel tem códigos que não existem no STOCK (ex.: ESQ460).
@@ -245,6 +248,12 @@ alter table public.encomendas   add column if not exists dados_pdf   jsonb;
 -- (os operadores não podem ler os perfis dos outros, por isso guarda-se aqui o texto).
 alter table public.encomendas   add column if not exists criado_por_nome  text;
 alter table public.encomendas   add column if not exists enviado_por_nome text;
+-- Receção: um gestor pode fechar um pedido enviado mesmo sem ter chegado tudo
+-- (ex.: o fornecedor já não envia o resto). Ver fechar_rececao() mais abaixo.
+alter table public.encomendas   add column if not exists rececao_fechada_em       timestamptz;
+alter table public.encomendas   add column if not exists rececao_fechada_por      uuid;
+alter table public.encomendas   add column if not exists rececao_fechada_por_nome text;
+alter table public.encomendas   add column if not exists rececao_motivo           text;
 alter table public.encomendas drop constraint if exists encomendas_estado_ck;
 alter table public.encomendas add constraint encomendas_estado_ck check (estado in ('pendente', 'enviado'));
 
@@ -281,7 +290,12 @@ create trigger encomendas_numero before insert on public.encomendas
 create or replace function public.encomendas_alterar() returns trigger
 language plpgsql as $$
 begin
-  if old.estado = 'enviado' then raise exception 'O pedido % já foi enviado: não se pode alterar.', old.numero; end if;
+  if old.estado = 'enviado' then
+    -- depois de enviado só muda a receção (fechar / reabrir, pela função fechar_rececao)
+    if (to_jsonb(new) - array['rececao_fechada_em','rececao_fechada_por','rececao_fechada_por_nome','rececao_motivo'])
+       = (to_jsonb(old) - array['rececao_fechada_em','rececao_fechada_por','rececao_fechada_por_nome','rececao_motivo']) then return new; end if;
+    raise exception 'O pedido % já foi enviado: não se pode alterar.', old.numero;
+  end if;
   new.client_id := old.client_id; new.numero := old.numero;
   new.criado_por := old.criado_por; new.criado_em := old.criado_em; new.criado_por_nome := old.criado_por_nome;
   if new.estado = 'enviado' then new.enviado_em := now(); new.enviado_por := auth.uid(); new.enviado_por_nome := public.nome_utilizador();
@@ -306,6 +320,56 @@ do $$ begin
     alter table public.encomendas enable trigger encomendas_alterar;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------
+--  Receção contra a encomenda (só gestores)
+--  Quando a mercadoria chega, o gestor abre o pedido enviado, pica o que
+--  chegou e regista as entradas ligadas ao pedido (movimentos.encomenda).
+--  Recebido de cada artigo = soma dessas entradas (não anuladas): v_rececao.
+--  Se o resto já não vem, o gestor fecha a receção com motivo.
+-- ---------------------------------------------------------------------
+create or replace function public.movimentos_encomenda_valida() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.encomenda is null then return new; end if;
+  -- correção de outro campo de uma entrada já ligada: não volta a verificar
+  if tg_op = 'UPDATE' and new.encomenda is not distinct from old.encomenda and new.codigo = old.codigo then return new; end if;
+  if not (public.e_gestor() or auth.uid() is null) then
+    raise exception 'Só um gestor faz a receção das encomendas' using errcode = '42501';
+  end if;
+  if new.tipo <> 'ENTRADA' then raise exception 'Só as entradas se ligam a um pedido de encomenda' using errcode = '23514'; end if;
+  if not exists (select 1 from public.encomendas e, jsonb_array_elements(e.linhas) l
+                 where e.numero = new.encomenda and e.estado = 'enviado' and l->>'codigo' = new.codigo) then
+    raise exception 'O artigo % não está no pedido % (ou o pedido ainda não foi enviado)', new.codigo, new.encomenda using errcode = '23514';
+  end if;
+  return new;
+end $$;
+drop trigger if exists movimentos_encomenda_valida on public.movimentos;
+create trigger movimentos_encomenda_valida before insert or update on public.movimentos
+  for each row execute function public.movimentos_encomenda_valida();
+
+-- Fechar a receção de um pedido enviado (com motivo) ou reabri-la. Só gestores.
+create or replace function public.fechar_rececao(p_numero text, p_motivo text default null, p_reabrir boolean default false)
+returns public.encomendas
+language plpgsql security definer set search_path = public as $$
+declare e public.encomendas;
+begin
+  if not public.e_gestor() then raise exception 'Só um gestor faz a receção das encomendas' using errcode = '42501'; end if;
+  select * into e from public.encomendas where numero = p_numero for update;
+  if not found then raise exception 'Pedido % inexistente', p_numero using errcode = '02000'; end if;
+  if e.estado <> 'enviado' then raise exception 'O pedido % ainda não foi enviado', p_numero using errcode = '23514'; end if;
+  if p_reabrir then
+    update public.encomendas set rececao_fechada_em = null, rececao_fechada_por = null, rececao_fechada_por_nome = null, rececao_motivo = null
+     where id = e.id returning * into e;
+  else
+    if coalesce(trim(p_motivo), '') = '' then raise exception 'Indique o motivo (ex.: o fornecedor já não envia o resto)' using errcode = '23514'; end if;
+    update public.encomendas set rececao_fechada_em = now(), rececao_fechada_por = auth.uid(), rececao_fechada_por_nome = public.nome_utilizador(),
+           rececao_motivo = trim(p_motivo) where id = e.id returning * into e;
+  end if;
+  return e;
+end $$;
+revoke execute on function public.fechar_rececao(text, text, boolean) from public, anon;
+grant execute on function public.fechar_rececao(text, text, boolean) to authenticated;
 
 -- ---------------------------------------------------------------------
 --  Códigos de barras dos fornecedores: as caixas chegam com o código do
@@ -343,7 +407,7 @@ create trigger codigos_fornecedor_valida before insert or update on public.codig
 -- ---------------------------------------------------------------------
 --  Stock calculado (= colunas com fórmulas da folha STOCK)
 -- ---------------------------------------------------------------------
-drop view if exists public.v_movimentos_orfaos, public.v_stock;
+drop view if exists public.v_movimentos_orfaos, public.v_stock, public.v_rececao;
 alter table public.artigos drop column if exists valor_unit;     -- versões antigas do esquema
 create view public.v_stock with (security_invoker = on) as
 with hist as (
@@ -388,6 +452,13 @@ select s.*,
        when hist.ult_saida_geral - s.ultima_saida > 180 then 'PARADO >6M'
        else 'ATIVO' end                                                      as rotacao
 from s cross join hist;
+
+-- Receção: quanto já chegou de cada artigo de cada pedido (entradas ligadas ao pedido, não anuladas)
+create view public.v_rececao with (security_invoker = on) as
+select m.encomenda as numero, m.codigo, sum(m.quantidade) as recebido, max(m.data) as ultima
+from public.movimentos m
+where m.encomenda is not null and m.tipo = 'ENTRADA' and not m.anulado
+group by m.encomenda, m.codigo;
 
 -- Movimentos de códigos que não existem no STOCK (para corrigir)
 create view public.v_movimentos_orfaos with (security_invoker = on) as
@@ -529,4 +600,4 @@ grant select on public.perfis to authenticated;
 grant select, insert, update, delete on public.movimentos to authenticated;
 grant select on public.movimentos_historico to authenticated;
 revoke all on public.movimentos_historico from anon;
-grant select on public.v_stock, public.v_movimentos_orfaos to authenticated;
+grant select on public.v_stock, public.v_movimentos_orfaos, public.v_rececao to authenticated;

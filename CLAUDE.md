@@ -21,6 +21,7 @@ App web (estática, sem build) para o tablet do armazém de uma fábrica: picar 
 | `js/dados.js` | **toda** a leitura/escrita: Supabase, cópia local, fila offline (`MOVS`), `sincronizar()`, `carregarServidor()`, gravar artigos, encomendas, correção de movimentos |
 | `js/app.js` | pistola (keydown global), ecrã Picar, etiquetas, exportar, definições, teste da pistola, navegação `irPara()`, cliques (delegação num único listener), arranque |
 | `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
+| `js/rececao.js` | janela da receção contra a encomenda (só gestores) |
 | `js/gestao.js` | Encomendas (todos): pesquisa, pedido numerado, envio (partilha no Android/iPad, `.eml` no Windows); Gestão (artigos, fornecedores, pedidos, análises; só gestor) |
 | `js/pedido-pdf.js` | PDF do pedido de encomenda (jsPDF em `vendor/`, carregado a pedido; logótipo em `img/`) e `verPdf()` (pré-visualização com o pdf.js, `isEvalSupported: false`) |
 | `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
@@ -44,6 +45,7 @@ Conceitos-chave:
 - Só gestores: Gestão, Exportar, desenhar o layout e atribuir localizações (`artigos_protege`; SQL corrido no SQL Editor, sem utilizador, passa).
 - Topo: estado da ligação + utilizador ligado (`perfis.nome` ou email) e perfil.
 - Versão nova: `verificarVersao()` em `app.js` compara o ETag/Last-Modified (ou o conteúdo) do index.html, js e css (não `vendor/`) de 3 em 3 min; se mudou, mostra a barra `#nova-versao`.
+- Receção contra a encomenda (só gestores; `js/rececao.js`, janela `m-rec`, aberta em Gestão → Pedidos): as entradas levam `movimentos.encomenda` (= nº do pedido; trigger `movimentos_encomenda_valida`: só gestor, só ENTRADA, artigo do pedido enviado); vista `v_rececao` (recebido por pedido/artigo); em memória `RECEBIDO`, `estadoRececao()` (por receber / parcial / recebido / fechada). Fechar ou reabrir: função `fechar_rececao()` (colunas `rececao_*` de `encomendas`, únicas que o trigger `encomendas_alterar` deixa mudar num pedido enviado).
 - Códigos do fornecedor: tabela `codigos_fornecedor` (código de barras → artigo + unidades por leitura); em memória `CODIGOS` (chave → `{ cb, c, un }`), fila offline `COD_PEND`. Um código desconhecido no Picar abre a janela `m-assoc` (`abrirAssociar()` em `app.js`).
 
 ## Ramos e publicação
@@ -70,6 +72,7 @@ Conceitos-chave:
   - Pedidos por confirmar: o pedido só fica registado quando marcado como enviado; mostra quem o fez.
   - Saída nunca maior do que o stock; Exportar e atribuir localizações só para gestores.
   - Aviso de versão nova da app (barra "Atualizar agora") e pré-visualização dos PDFs dentro da app.
+  - Receção contra a encomenda (só gestores): picar o que chegou contra o pedido, faltas e a mais, fechar/reabrir.
   - Design "Painel": menu lateral escuro (barra em baixo no telemóvel), título do ecrã no topo (`TITULOS` em `app.js`, `body[data-vista]`), cartões brancos, letra Inter; amarelo só no ativo/ação.
 - **Sempre que o `schema.sql` mudar**: avisar o dono para o correr de novo no SQL Editor do Supabase (é idempotente). O Claude não tem acesso ao Supabase real (sem token); o dono corre o SQL à mão.
 - **Por fazer (dono)**: preencher os fornecedores em Gestão → Fornecedores e a morada de entrega (na janela da encomenda, como gestor); atribuir localizações aos artigos; imprimir etiquetas; testar com a pistola, o tablet e o Outlook reais; apagar no GitHub os ramos antigos já integrados.
@@ -79,5 +82,5 @@ Conceitos-chave:
   - gestão de utilizadores/perfis na app;
   - etiquetas de localização das estantes;
   - relatórios por obra;
-  - receção por guia (resumo e diferenças) e lista de arrumação pelo percurso;
+  - lista de arrumação pelo percurso;
   - enviar o pedido diretamente pela conta Microsoft 365 (Graph API, precisa de app no Azure);
