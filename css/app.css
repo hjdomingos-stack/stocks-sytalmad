@@ -586,3 +586,8 @@ td.dif-menos{color:var(--erro)}
   body>*:not(#impressao){display:none!important}
   #impressao{display:block}
 }
+/* Inventário: "O que existe" (antes de contar) e stock do sistema ao contar (só com INV_STOCK = "sempre") */
+.inv-existe #inv-q{width:300px;max-width:100%}
+.inv-existe{margin-bottom:16px}
+#inv-atual .inv-sis{margin-left:14px;background:var(--cinza)}
+#inv-atual .inv-sis .n{color:var(--ink2)}

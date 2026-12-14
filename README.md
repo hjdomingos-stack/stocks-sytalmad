@@ -30,7 +30,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | **Receção** | Dar entrada do que chegou contra o pedido de encomenda (faltas e a mais) | todos (fechar um pedido: gestor) |
 | **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (atribuir e desenhar: gestor) |
 | **Movimentos** | Procurar entradas e saídas; anular; corrigir | todos (corrigir: gestor) |
-| **Inventário** | Contar uma estante (ou artigos à escolha) e acertar o stock | todos contam (aprovar os acertos: gestor) |
+| **Inventário** | Ver o que existe em cada estante (com o stock); contar uma estante (ou artigos à escolha) e acertar o stock | todos contam (aprovar os acertos: gestor) |
 | **Etiquetas** | Etiquetas dos artigos; folha de comandos da pistola | todos |
 | **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
 | **Exportar** 🔒 | Plano B: CSV para continuar no Excel | só gestor |
@@ -94,7 +94,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Corrigir / anular qualquer movimento | | ✓ |
 | Atribuir localizações no mapa | | ✓ |
 | Desenhar o layout do armazém | | ✓ |
-| Contar o inventário (contagem às cegas: sem ver o stock do sistema) | ✓ | ✓ |
+| Ver o que existe em cada estante (com o stock) e contar o inventário (durante a contagem o stock não aparece) | ✓ | ✓ |
 | Aprovar / rejeitar uma contagem (os acertos mudam o stock) | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
 | Marcar como enviado / anular um pedido por confirmar | quem o fez | ✓ |
