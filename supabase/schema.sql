@@ -87,9 +87,15 @@ create table if not exists public.movimentos (
   criado_por    uuid default auth.uid(),
   criado_em     timestamptz not null default now(),
   constraint movimentos_subtipo_ck check (
-    (tipo = 'ENTRADA' and subtipo in ('NORMAL','DEVOLUÇÃO')) or
+    (tipo = 'ENTRADA' and subtipo in ('NORMAL','DEVOLUÇÃO','ACERTO')) or
     (tipo = 'SAIDA'   and subtipo in ('NORMAL','ACERTO')))
 );
+-- ACERTO também nas entradas: uma contagem de inventário que encontra a mais dá entrada de acerto
+-- (a que encontra a menos dá saída de acerto, como no Excel). Volta a criar a regra nas bases já existentes.
+alter table public.movimentos drop constraint if exists movimentos_subtipo_ck;
+alter table public.movimentos add constraint movimentos_subtipo_ck check (
+  (tipo = 'ENTRADA' and subtipo in ('NORMAL','DEVOLUÇÃO','ACERTO')) or
+  (tipo = 'SAIDA'   and subtipo in ('NORMAL','ACERTO')));
 -- Correções (só gestores) e anulações sem apagar: o movimento fica, riscado, com o motivo.
 alter table public.movimentos add column if not exists anulado         boolean not null default false;
 alter table public.movimentos add column if not exists anulado_motivo  text;
@@ -601,3 +607,119 @@ grant select, insert, update, delete on public.movimentos to authenticated;
 grant select on public.movimentos_historico to authenticated;
 revoke all on public.movimentos_historico from anon;
 grant select on public.v_stock, public.v_movimentos_orfaos, public.v_rececao to authenticated;
+
+-- ---------------------------------------------------------------------
+--  Contagens de inventário
+--  Conta-se uma estante (ou artigos à escolha) e compara-se com o stock do
+--  sistema. O tablet guarda a contagem enquanto se conta e envia-a no fim:
+--  fica 'por_aprovar'. Quem conta não vê o stock do sistema (contagem "às
+--  cegas"); o stock do sistema é calculado aqui, no momento em que cada
+--  artigo foi contado. Um gestor revê as diferenças e aprova os acertos:
+--  cada diferença aprovada vira um movimento de ACERTO (entrada se sobra,
+--  saída se falta) com a referência "Inventário <nº>". Ou rejeita, com motivo.
+--  Número: I + ano + mês + 3 algarismos (I202612001), como nos pedidos.
+-- ---------------------------------------------------------------------
+create table if not exists public.contagens (
+  id               bigint generated always as identity primary key,
+  client_id        text not null unique,          -- gerado no tablet: reenviar não duplica
+  numero           text unique,
+  zona             text,                           -- código da estante/palete/zona contada (vazio = artigos à escolha)
+  linhas           jsonb not null,                 -- [{codigo, contado, contado_em, sistema, acertado}]
+  estado           text not null default 'por_aprovar' check (estado in ('por_aprovar','aprovada','rejeitada')),
+  iniciado_em      timestamptz,                    -- quando se começou a contar (no tablet)
+  criado_por       uuid default auth.uid(),
+  criado_por_nome  text,
+  criado_em        timestamptz not null default now(),
+  fechado_por      uuid,
+  fechado_por_nome text,
+  fechado_em       timestamptz,
+  motivo           text                            -- obrigatório ao rejeitar
+);
+create index if not exists contagens_criado_idx on public.contagens (criado_em desc);
+
+-- Stock de um artigo num momento: como na v_stock, só com os movimentos registados até lá.
+-- (Um artigo contado às 10h e uma saída registada às 10h05 não contam como diferença.)
+create or replace function public.stock_em(p_codigo text, p_em timestamptz) returns numeric
+language sql stable security definer set search_path = public as $$
+  select a.qt_inicial + coalesce((select sum(case when m.tipo = 'ENTRADA' then m.quantidade else -m.quantidade end)
+                                  from public.movimentos m
+                                  where m.codigo = a.codigo and not m.anulado and m.criado_em <= p_em), 0)
+  from public.artigos a where a.codigo = p_codigo
+$$;
+
+-- Ao enviar: dá o número, carimba quem contou e calcula o stock do sistema de cada linha.
+-- Não se pode enviar já aprovada nem com artigos repetidos ou inexistentes.
+create or replace function public.contagens_criar() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pref text := 'I' || to_char(now() at time zone 'Europe/Lisbon', 'YYYYMM'); n int;
+        l jsonb; novas jsonb := '[]'::jsonb; vistos text[] := '{}'; cod text; qt numeric; em timestamptz;
+begin
+  perform pg_advisory_xact_lock(hashtext('contagens_numero'));
+  select coalesce(max(substr(numero, 8)::int), 0) + 1 into n
+    from public.contagens where numero like pref || '%' and substr(numero, 8) ~ '^[0-9]+$';
+  new.numero := pref || lpad(n::text, 3, '0');
+  new.estado := 'por_aprovar'; new.criado_por := auth.uid(); new.criado_em := now(); new.criado_por_nome := public.nome_utilizador();
+  new.fechado_por := null; new.fechado_por_nome := null; new.fechado_em := null; new.motivo := null;
+  if jsonb_typeof(new.linhas) is distinct from 'array' or jsonb_array_length(new.linhas) = 0 then
+    raise exception 'A contagem não tem artigos' using errcode = '23514';
+  end if;
+  for l in select * from jsonb_array_elements(new.linhas) loop
+    cod := l->>'codigo'; qt := (l->>'contado')::numeric;
+    if cod = any(vistos) then raise exception 'Artigo % repetido na contagem', cod using errcode = '23505'; end if;
+    vistos := vistos || cod;
+    if not exists (select 1 from public.artigos where codigo = cod) then
+      raise exception 'Código inexistente no STOCK: %', cod using errcode = '23503';
+    end if;
+    if qt is null or qt < 0 then raise exception 'Quantidade contada inválida em %', cod using errcode = '23514'; end if;
+    em := least(coalesce((l->>'contado_em')::timestamptz, now()), now());
+    novas := novas || jsonb_build_object('codigo', cod, 'contado', qt, 'contado_em', em, 'sistema', public.stock_em(cod, em), 'acertado', false);
+  end loop;
+  new.linhas := novas;
+  return new;
+end $$;
+drop trigger if exists contagens_criar on public.contagens;
+create trigger contagens_criar before insert on public.contagens
+  for each row execute function public.contagens_criar();
+
+-- Aprovar (p_aprovar = true) ou rejeitar uma contagem por aprovar. Só gestores.
+-- p_codigos: artigos cuja diferença se acerta (os outros ficam como estão).
+-- Cada acerto é um movimento com client_id "inv-<nº>-<código>" (não se repete).
+create or replace function public.fechar_contagem(p_id bigint, p_aprovar boolean, p_codigos text[] default '{}', p_motivo text default null)
+returns public.contagens
+language plpgsql security definer set search_path = public as $$
+declare c public.contagens; l jsonb; novas jsonb := '[]'::jsonb; dif numeric;
+begin
+  if not public.e_gestor() then raise exception 'Só um gestor aprova contagens de inventário' using errcode = '42501'; end if;
+  select * into c from public.contagens where id = p_id for update;
+  if not found then raise exception 'Contagem inexistente' using errcode = '02000'; end if;
+  if c.estado <> 'por_aprovar' then raise exception 'A contagem % já foi fechada', c.numero using errcode = '23514'; end if;
+  if not p_aprovar and coalesce(trim(p_motivo), '') = '' then raise exception 'Indique o motivo da rejeição' using errcode = '23514'; end if;
+  for l in select * from jsonb_array_elements(c.linhas) loop
+    dif := (l->>'contado')::numeric - (l->>'sistema')::numeric;
+    if p_aprovar and dif <> 0 and (l->>'codigo') = any(coalesce(p_codigos, '{}')) then
+      insert into public.movimentos (client_id, tipo, subtipo, codigo, data, quantidade, referencia, observacoes, origem, dispositivo)
+      values ('inv-' || c.numero || '-' || (l->>'codigo'), case when dif > 0 then 'ENTRADA' else 'SAIDA' end, 'ACERTO', l->>'codigo',
+              (now() at time zone 'Europe/Lisbon')::date, abs(dif), 'Inventário ' || c.numero,
+              'Contado ' || trim_scale((l->>'contado')::numeric) || ', sistema ' || trim_scale((l->>'sistema')::numeric), 'manual', 'inventário');
+      l := l || jsonb_build_object('acertado', true);
+    end if;
+    novas := novas || l;
+  end loop;
+  update public.contagens set estado = case when p_aprovar then 'aprovada' else 'rejeitada' end, linhas = novas,
+         fechado_por = auth.uid(), fechado_por_nome = public.nome_utilizador(), fechado_em = now(), motivo = nullif(trim(p_motivo), '')
+   where id = p_id returning * into c;
+  return c;
+end $$;
+
+-- Todos veem e enviam contagens; alterar só pela função acima (gestores). Não se apagam.
+alter table public.contagens enable row level security;
+drop policy if exists contagens_ler on public.contagens;
+create policy contagens_ler on public.contagens for select to authenticated using (true);
+drop policy if exists contagens_criar on public.contagens;
+create policy contagens_criar on public.contagens for insert to authenticated with check (true);
+revoke all on public.contagens from anon;
+grant select, insert on public.contagens to authenticated;
+revoke execute on function public.fechar_contagem(bigint, boolean, text[], text) from public, anon;
+grant execute on function public.fechar_contagem(bigint, boolean, text[], text) to authenticated;
+revoke execute on function public.stock_em(text, timestamptz) from public, anon;
+grant execute on function public.stock_em(text, timestamptz) to authenticated;

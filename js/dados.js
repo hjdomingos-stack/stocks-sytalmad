@@ -631,3 +631,91 @@ async function historicoMovimento(m){
   return data.map(h => ({ acao: h.acao, motivo: h.motivo, em: h.feito_em,
     antes: h.antes && movDoServidor(h.antes), depois: h.depois && movDoServidor(h.depois) }));
 }
+
+/* ---------------------------------------------------------------------
+   Contagens de inventário (ecrã Inventário: js/inventario.js)
+   Conta-se uma estante (ou artigos à escolha) e um gestor aprova os acertos.
+   INV  contagem em curso NESTE tablet (fica guardada se a app fechar):
+        { cid, zona (id do elemento do mapa ou ""), zonaCod, inicio, linhas: [{ c, qt, em }] }
+        (em = quando o artigo foi contado: o stock do sistema compara-se a essa hora)
+   DB.contagens  as já enviadas (as 100 mais recentes):
+        [{ id, cid, numero, zona, estado, por, data, linhas: [{ c, contado, sistema, acertado }],
+           fechadoPor, fechadoEm, motivo }]   estado: por_aprovar | aprovada | rejeitada
+   No Supabase: tabela contagens; o stock do sistema é calculado lá (trigger
+   contagens_criar) e a aprovação é a função fechar_contagem (só gestores),
+   que cria os movimentos de ACERTO.
+   --------------------------------------------------------------------- */
+let INV;          // undefined = ainda não lido do tablet; null = nenhuma contagem em curso
+function lerINV(){ if (INV === undefined) INV = LS.get(K("inv"), null); return INV; }
+function guardarINV(){ LS.set(K("inv"), INV); }
+const contDoServidor = c => ({ id: c.id, cid: c.client_id, numero: c.numero, zona: c.zona || "", estado: c.estado, por: c.criado_por_nome || "",
+  data: c.criado_em, inicio: c.iniciado_em, fechadoPor: c.fechado_por_nome || "", fechadoEm: c.fechado_em || "", motivo: c.motivo || "",
+  linhas: (c.linhas || []).map(l => ({ c: l.codigo, contado: +l.contado, sistema: +l.sistema, acertado: !!l.acertado })) });
+const ERRO_SQL_INV = "Falta correr o schema.sql novo no Supabase (contagens de inventário).";
+
+async function lerContagens(){
+  if (D.modo !== "supabase") return DB.contagens || [];
+  const { data, error } = await D.sb.from("contagens").select("*").order("criado_em", { ascending: false }).limit(100);
+  if (error) throw new Error(/PGRST205|42P01/.test(error.code) ? ERRO_SQL_INV : error.message);
+  DB.contagens = data.map(contDoServidor); LS.set(K("db"), DB);
+  return DB.contagens;
+}
+/* Envia a contagem em curso para aprovação. Antes, envia os movimentos deste tablet que ainda
+   estejam por enviar (senão o stock do sistema ainda não os inclui e apareciam diferenças falsas). */
+async function enviarContagem(inv){
+  precisaLigacao();
+  if (!inv.linhas.length) throw new Error("Ainda não contou nenhum artigo.");
+  let reg;
+  if (D.modo === "supabase"){
+    if (porEnviar().length) await sincronizar();
+    if (porEnviar().length) throw new Error("Há movimentos deste tablet por enviar. Envie-os primeiro (toque no estado da ligação, no topo).");
+    const linha = { client_id: inv.cid, zona: inv.zonaCod || null, iniciado_em: new Date(inv.inicio).toISOString(),
+      linhas: inv.linhas.map(l => ({ codigo: l.c, contado: l.qt, contado_em: new Date(l.em).toISOString() })) };
+    let { data, error } = await D.sb.from("contagens").insert(linha).select("*").single();
+    if (error && error.code === "23505" && /client_id/.test(error.message)){    // já tinha chegado (resposta perdida): lê-a
+      ({ data, error } = await D.sb.from("contagens").select("*").eq("client_id", inv.cid).single());
+    }
+    if (error) throw new Error(/PGRST205|42P01/.test(error.code) ? ERRO_SQL_INV : error.message);
+    reg = contDoServidor(data);
+  } else {
+    // demonstração: stock "do sistema" à hora de cada contagem = stock agora menos os movimentos feitos depois
+    const d = new Date(), pref = `I${d.getFullYear()}${pad2(d.getMonth() + 1)}`;
+    const n = Math.max(0, ...(DB.contagens || []).filter(c => c.numero.startsWith(pref)).map(c => +c.numero.slice(7) || 0)) + 1;
+    const sistema = l => { const a = artigoPorCodigo(l.c); let s = a ? stockEstimado(a) : 0;
+      for (const m of MOVS) if (m.c === l.c && !m.anulado && m.ts > l.em) s -= m.modo === "ENTRADA" ? m.qt : -m.qt; return s; };
+    reg = { id: Date.now(), cid: inv.cid, numero: pref + String(n).padStart(3, "0"), zona: inv.zonaCod || "", estado: "por_aprovar", por: nomeLigado(),
+      data: d.toISOString(), inicio: new Date(inv.inicio).toISOString(), fechadoPor: "", fechadoEm: "", motivo: "",
+      linhas: inv.linhas.map(l => ({ c: l.c, contado: l.qt, sistema: sistema(l), acertado: false })) };
+  }
+  DB.contagens = [reg, ...(DB.contagens || []).filter(c => c.cid !== reg.cid)].slice(0, 100);
+  INV = null; guardarINV(); LS.set(K("db"), DB);
+  return reg;
+}
+/* Aprova (acerta os artigos em codigos) ou rejeita (com motivo) uma contagem por aprovar. Só gestores. */
+async function fecharContagem(cont, aprovar, codigos, motivo){
+  if (!D.gestor) throw new Error("Só um gestor aprova contagens de inventário.");
+  precisaLigacao();
+  if (!aprovar && !motivo) throw new Error("Indique o motivo da rejeição.");
+  let reg;
+  if (D.modo === "supabase"){
+    const { data, error } = await D.sb.rpc("fechar_contagem", { p_id: cont.id, p_aprovar: aprovar, p_codigos: codigos, p_motivo: motivo || null });
+    if (error) throw new Error(/PGRST202|42883/.test(error.code) ? ERRO_SQL_INV : error.message);
+    reg = contDoServidor(data);
+    DB.contagens = (DB.contagens || []).map(c => c.id === reg.id ? reg : c);
+    await carregarServidor();             // o stock mudou (e carregarServidor refaz o DB: repõe as contagens)
+    DB.contagens = (DB.contagens || []).map(c => c.id === reg.id ? reg : c);
+  } else {
+    reg = cont;
+    for (const l of reg.linhas){
+      const dif = l.contado - l.sistema;
+      if (!aprovar || !dif || !codigos.includes(l.c)) continue;
+      const a = artigoPorCodigo(l.c);
+      novoMovimento({ modo: dif > 0 ? "ENTRADA" : "SAIDA", c: l.c, d: a?.d || "", data: hoje(), qt: Math.abs(dif), ref: "Inventário " + reg.numero,
+        tipo: "ACERTO", obs: `Contado ${fmt(l.contado)}, sistema ${fmt(l.sistema)}` });
+      l.acertado = true;
+    }
+    Object.assign(reg, { estado: aprovar ? "aprovada" : "rejeitada", fechadoPor: nomeLigado(), fechadoEm: new Date().toISOString(), motivo: motivo || "" });
+  }
+  LS.set(K("db"), DB);
+  return reg;
+}

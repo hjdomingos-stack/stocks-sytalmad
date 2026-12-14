@@ -30,6 +30,7 @@
   <symbol id="i-carrinho" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="9" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></symbol>
   <symbol id="i-email" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-inv" viewBox="0 0 24 24"><path d="M9 3.5h6v3H9zM9 5H6v15.5h12V5h-3M9 13.5l2 2 4-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -40,6 +41,7 @@
     <button data-vista="picar" class="on"><svg class="ic"><use href="#i-scan"/></svg><span>Picar</span></button>
     <button data-vista="mapa"><svg class="ic"><use href="#i-mapa"/></svg><span>Mapa</span></button>
     <button data-vista="movs"><svg class="ic"><use href="#i-lista"/></svg><span>Movimentos</span><i class="badge" id="badge" hidden>0</i></button>
+    <button data-vista="inventario"><svg class="ic"><use href="#i-inv"/></svg><span>Inventário</span></button>
     <button data-vista="etiquetas"><svg class="ic"><use href="#i-etq"/></svg><span>Etiquetas</span></button>
     <button data-vista="encomendas"><svg class="ic"><use href="#i-carrinho"/></svg><span>Encomendas</span><i class="badge" id="badge-enc" hidden>0</i></button>
     <button data-vista="gestao" class="so-gestor" title="Só para gestores"><svg class="ic"><use href="#i-cadeado"/></svg><span>Gestão</span></button>
@@ -142,6 +144,39 @@
     </div>
     <p class="muted nota" id="mv-ajuda"></p>
     <div class="scroll" id="t-movs"></div>
+  </section>
+
+  <!-- ===================== INVENTÁRIO (contagens; ver js/inventario.js) ===================== -->
+  <section class="vista" id="v-inventario">
+    <!-- antes de contar: escolher o que contar + contagens enviadas -->
+    <div id="inv-inicio">
+      <div class="info inv-novo">
+        <div><h2>Nova contagem</h2>
+          <p>Escolha a estante (ou palete, ou zona) que vai contar e pique cada artigo que lá está. No fim, um gestor revê as diferenças para o stock do sistema e aprova os acertos.</p></div>
+        <div class="barra"><select class="input" id="inv-zona"></select><button class="btn pri" id="inv-comecar">Começar a contar</button></div>
+      </div>
+      <p class="alerta" id="inv-aviso" hidden></p>
+      <div id="inv-lista"></div>
+    </div>
+    <!-- a contar: artigo de cima + teclado; listas dos contados e dos que faltam -->
+    <div id="inv-contar" hidden>
+      <div class="info inv-cab" id="inv-cab"></div>
+      <div class="picar">
+        <div class="col-esq">
+          <div class="cartao" id="inv-atual"></div>
+          <div id="inv-tab"></div>
+        </div>
+        <div class="col-dir">
+          <div class="pad pad-inv">
+            <button class="rap" data-iadd="1">+1</button><button class="rap" data-iadd="5">+5</button><button class="rap" data-iadd="10">+10</button>
+            <button data-ik="7">7</button><button data-ik="8">8</button><button data-ik="9">9</button>
+            <button data-ik="4">4</button><button data-ik="5">5</button><button data-ik="6">6</button>
+            <button data-ik="1">1</button><button data-ik="2">2</button><button data-ik="3">3</button>
+            <button data-ik=",">,</button><button data-ik="0">0</button><button data-ik="del" aria-label="Apagar">⌫</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ===================== ETIQUETAS ===================== -->
@@ -520,6 +555,20 @@
 </div></div>
 <datalist id="l-codigos"></datalist>
 
+<!-- Contagem de inventário: revisão e aprovação (gestor) ou consulta. Ver Inv.abrir() em js/inventario.js -->
+<div class="modal" id="m-inv"><div class="caixa larga">
+  <div class="cab"><b id="mi-tit">Contagem</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
+  <div class="corpo">
+    <p id="mi-info"></p>
+    <div class="g-resumo" id="mi-resumo"></div>
+    <div class="scroll"><table class="me-tab" id="mi-tab"></table></div>
+    <label class="campo-f" id="mi-motivo-w"><span>Motivo, se rejeitar (ex.: contar de novo a estante)</span><input id="mi-motivo" autocomplete="off"></label>
+  </div>
+  <div class="pe"><span class="erro" id="mi-erro"></span>
+    <button class="btn perigo" id="mi-rejeitar">Rejeitar</button>
+    <button class="btn pri" id="mi-aprovar">Aprovar</button></div>
+</div></div>
+
 <div class="modal" id="m-dlg"><div class="caixa peq">
   <div class="corpo txt"><p id="dlg-txt"></p><input class="input" id="dlg-input" hidden></div>
   <div class="pe"><button class="btn" id="dlg-nao">Cancelar</button><button class="btn pri" id="dlg-sim">OK</button></div>
@@ -553,6 +602,7 @@
 <script src="js/pedido-pdf.js"></script>
 <script src="js/gestao.js"></script>
 <script src="js/rececao.js"></script>
+<script src="js/inventario.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

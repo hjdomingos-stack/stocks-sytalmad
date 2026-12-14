@@ -483,6 +483,39 @@ td.acoes .btn{min-height:38px;padding:7px 12px;margin-left:4px;box-shadow:none;b
 .mr-resumo>div b{font-size:20px;margin-right:4px}
 .mr-resumo>div.aviso{background:var(--saida-s)}
 .mr-resumo p{margin:0}
+/* ---------- inventário (contagens) ---------- */
+#v-inventario{--accent:var(--azul);--accent-s:var(--azul-s)}
+.inv-novo{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 24px;margin-bottom:16px}
+.inv-novo>div:first-child{flex:1 1 380px}
+.inv-novo p{margin:6px 0 0;color:var(--ink2);max-width:70ch}
+.inv-novo .barra{margin:0}
+.inv-novo select{min-width:300px}
+.inv-vazio{padding:0 18px 16px;margin:0}
+.inv-cab{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:16px;padding:16px 20px}
+.inv-tit{min-width:240px}
+.inv-tit h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inv-tit h2 .tag-p{font-size:17px}
+.inv-tit p{margin:6px 0 0}
+.progresso{height:6px;border-radius:3px;background:var(--cinza);margin-top:10px;max-width:420px;overflow:hidden}
+.progresso i{display:block;height:100%;background:var(--azul);border-radius:3px}
+.inv-espera{padding:30px 32px;min-height:220px}
+.inv-espera h2{font-size:clamp(24px,2.6vw,32px);letter-spacing:-.03em}
+.inv-espera p{color:var(--ink2);margin:10px 0 0;max-width:52ch}
+.inv-espera p.muted{font-size:14px}
+#inv-atual .numeros{border-top:0;padding-top:0;margin-top:14px}
+#inv-atual .qtd{margin-left:0}
+.inv-fora{background:var(--saida-s)!important;color:var(--saida)}
+#inv-tab{margin-top:16px}
+#v-inventario .col-dir{position:sticky;top:0}            /* o teclado acompanha a lista quando se desce */
+tr.inv-l{cursor:pointer}
+tr.inv-l.ativo td{background:var(--azul-s)}
+td.inv-n{font-size:18px}
+tr.inv-falta td{color:var(--ink2)}
+td.dif-mais{color:var(--entrada)}
+td.dif-menos{color:var(--erro)}
+#mi-tab tr.certo td{color:var(--ink3)}
+#mi-info{margin:0 0 12px}
+#m-inv .g-resumo{margin-bottom:14px}
 
 /* ---------- ecrãs mais pequenos ---------- */
 @media (max-width:1180px){

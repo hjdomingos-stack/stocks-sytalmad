@@ -29,6 +29,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | **Picar** | Picar artigos e registar entradas/saídas | todos |
 | **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (atribuir e desenhar: gestor) |
 | **Movimentos** | Procurar entradas e saídas; anular; corrigir | todos (corrigir: gestor) |
+| **Inventário** | Contar uma estante (ou artigos à escolha) e acertar o stock | todos contam (aprovar os acertos: gestor) |
 | **Etiquetas** | Etiquetas dos artigos; folha de comandos da pistola | todos |
 | **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
 | **Exportar** 🔒 | Plano B: CSV para continuar no Excel | só gestor |
@@ -89,6 +90,8 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Corrigir / anular qualquer movimento | | ✓ |
 | Atribuir localizações no mapa | | ✓ |
 | Desenhar o layout do armazém | | ✓ |
+| Contar o inventário (contagem às cegas: sem ver o stock do sistema) | ✓ | ✓ |
+| Aprovar / rejeitar uma contagem (os acertos mudam o stock) | | ✓ |
 | Encomendas e "já encomendado" | ✓ | ✓ |
 | Marcar como enviado / anular um pedido por confirmar | quem o fez | ✓ |
 | Exportar (plano B) | | ✓ |
@@ -149,6 +152,7 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 | `fornecedores`, `encomendas` | email, NIF e morada de cada fornecedor; pedidos de encomenda (número, estado por confirmar/enviado, prazo, linhas, dados do PDF; receção fechada por quem, quando e porquê) |
 | `codigos_fornecedor` | códigos de barras dos fornecedores → artigo, unidades por leitura |
 | `v_rececao` | quanto já chegou de cada artigo de cada pedido (soma das entradas com `movimentos.encomenda`) |
+| `contagens` | contagens de inventário (nº I+AAAAMM+3, linhas com contado e stock do sistema à hora da contagem, por aprovar/aprovada/rejeitada); aprovar = função `fechar_contagem` (só gestores), que cria os movimentos de ACERTO |
 | `v_stock` | stock atual, estado (OK / ENCOMENDAR / NEGATIVO / A ESGOTAR), consumo, rotação |
 | `v_movimentos_orfaos` | movimentos com códigos que não existem nos artigos |
 
@@ -206,6 +210,8 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Encomendar | Encomendas → procurar ou **Encomendar** → quantidades → **Enviar por email (Outlook)** (PDF com nº de pedido) |
 | Receber uma encomenda | gestor: Gestão → Pedidos → *Por receber* → **Receber** → guia → picar → **Registar entrada** |
 | Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
+| Contar uma estante | Inventário → escolher a estante → **Começar a contar** → picar cada artigo (teclado: total contado) → **Terminar e enviar** |
+| Acertar o stock depois de uma contagem | gestor: Inventário → **Rever e aprovar** → escolher as diferenças a acertar → **Aprovar** (ou **Rejeitar** com motivo) |
 
 ## Plano B: voltar ao Excel
 

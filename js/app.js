@@ -13,6 +13,7 @@
      js/movimentos.js  ecrã Movimentos: procurar, anular, corrigir (gestor)
      js/gestao.js      Encomendas (todos) e Gestão (artigos, análises; só gestores)
      js/rececao.js     receção contra a encomenda (só gestores; Gestão → Pedidos → Receber)
+     js/inventario.js  Inventário: contagens (todos) e aprovação dos acertos (gestores)
      js/app.js         este ficheiro
 
    Estado principal deste ficheiro:
@@ -104,6 +105,7 @@ function escolher(a, cf){
   fecharModais();
   if (vista === "mapa") return Mapa.lido(a);
   if (vista === "gestao" && G.aba === "pedidos"){ som("bip"); $("#g-ped-busca").value = a.c; return renderGPedidos(); }   // em que pedidos está?
+  if (vista === "inventario") return Inv.lido(a, cf);                  // a contar: a leitura soma ao artigo
   if (vista === "gestao"){ som("bip"); return abrirArtigo(a); }
   if (vista === "encomendas"){ som("bip"); $("#g-enc-busca").value = a.c; return renderEncomendas(); }   // pistola na pesquisa das encomendas
   if (vista !== "picar") irPara("picar");
@@ -475,7 +477,7 @@ function aplicarPapel(){
 /* Título e subtítulo de cada separador (no topo do ecrã) */
 const TITULOS = {
   picar: ["Picar", "Pique o código de barras do artigo"], mapa: ["Mapa", "Onde está cada artigo no armazém"],
-  movs: ["Movimentos", "Entradas e saídas registadas"], etiquetas: ["Etiquetas", "Etiquetas dos artigos e folha de comandos"],
+  movs: ["Movimentos", "Entradas e saídas registadas"], inventario: ["Inventário", "Contar o que está nas prateleiras e acertar o stock"], etiquetas: ["Etiquetas", "Etiquetas dos artigos e folha de comandos"],
   encomendas: ["Encomendas", "Artigos abaixo do mínimo e pedidos aos fornecedores"], gestao: ["Gestão", "Artigos, fornecedores, pedidos e receção, análises"],
   exportar: ["Exportar", "Plano B: continuar no Excel"], config: ["Definições", "Ligação, opções do tablet e teste da pistola"] };
 async function irPara(v){
@@ -490,6 +492,7 @@ async function irPara(v){
   $$(".vista").forEach(s => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "picar") render();
   if (v === "movs") renderMovs();
+  if (v === "inventario") Inv.render();
   if (v === "etiquetas") renderEtiquetas();
   if (v === "encomendas") renderEncomendas();
   if (v === "gestao") renderGestao();
@@ -499,7 +502,7 @@ async function irPara(v){
 }
 
 document.addEventListener("click", async e => {
-  const b = e.target.closest("button,[data-fechar],[data-gart],[data-gforn]"); if (!b) return;
+  const b = e.target.closest("button,[data-fechar],[data-gart],[data-gforn],[data-invsel]"); if (!b) return;
   const d = b.dataset;
   if (!b.closest(".modal, #mapa-painel")) b.blur();
   try {
@@ -525,6 +528,13 @@ document.addEventListener("click", async e => {
       const m = b.closest(".modal"); if (m && m.id !== "m-dlg") m.classList.remove("on"); else fecharModais();
     }
     else if (d.eaba) mostrarEAba(d.eaba);
+    // inventário (js/inventario.js)
+    else if (d.ik !== undefined) Inv.tecla(d.ik);
+    else if (d.iadd) Inv.somar(+d.iadd);
+    else if (d.invsel) Inv.selecionar(d.invsel);
+    else if (d.invrm) Inv.tirar(d.invrm);
+    else if (d.invzero) Inv.zero(d.invzero);
+    else if (d.invver) Inv.abrir(+d.invver);
     else if (d.genc){ G.enc = d.genc; renderEncomendas(); }
     else if (d.gaba){ G.aba = d.gaba; renderGestao(); }
     else if (d.gfil){ G.fil = d.gfil; renderGArtigos(); }
@@ -567,6 +577,11 @@ document.addEventListener("click", async e => {
       case "mr-tudo": Rec.tudo(); break;
       case "mr-fechar-ped": await Rec.fecharPed(); break;
       case "mr-reabrir": await Rec.reabrir(); break;
+      case "inv-comecar": Inv.comecar(); break;
+      case "inv-cancelar": await Inv.cancelar(); break;
+      case "inv-terminar": await Inv.terminar(); break;
+      case "mi-aprovar": await Inv.aprovar(); break;
+      case "mi-rejeitar": await Inv.rejeitar(); break;
       case "b-ecra": document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); break;
       case "estado": if (D.modo === "supabase") sincronizar(); break;
       case "x-stock": exportarStock(); break;
