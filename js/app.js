@@ -521,7 +521,12 @@ document.addEventListener("click", async e => {
     else if (d.xcop) abrirCopiar(d.xcop);
     else if (d.vermapa){ const a = artigoPorCodigo(d.vermapa); irPara("mapa"); setTimeout(() => Mapa.lido(a), 50); }
     else if (d.novo) Mapa.novo(d.novo);
-    else if (d.tirar){ const a = artigoPorCodigo(d.tirar); definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); }   // só gestores (definirLocalizacao verifica)
+    else if (d.tirar){            // tirar um artigo da estante (só gestores; definirLocalizacao verifica): pergunta antes, para um toque sem querer não apagar nada
+      const a = artigoPorCodigo(d.tirar), onde = a && textoLocal(a);
+      if (a && await pergunta(`Tirar ${a.c} (${a.d}) de ${onde}? O artigo fica sem localização no mapa.`, { sim: "Sim, tirar daqui", nao: "Não" })){
+        definirLocalizacao(a, null, ""); Mapa.render(); Mapa.painel(); som("ok"); toast(`${a.c} tirado de ${onde}`);
+      }
+    }
     else if (d.fechar !== undefined){
       // fechar a encomenda com um pedido por confirmar: fica na lista "Por confirmar" das Encomendas
       if ($("#m-enc").classList.contains("on") && ENC?.pedido?.estado === "pendente")

@@ -151,9 +151,10 @@ const Mapa = {
   /* ---------- leitura de artigos no mapa ---------- */
   lido(a){
     if (this.atribuir && D.gestor){                         // atribuir localizações: só gestores
-      const el = elemento(this.atribuir.el);
+      const el = elemento(this.atribuir.el), antes = textoLocal(a);  // se já estava noutro sítio, o aviso diz de onde saiu
       definirLocalizacao(a, el.id, this.atribuir.nivel);
-      som("ok"); toast(`${a.c} → ${el.codigo}${this.atribuir.nivel ? " · nível " + this.atribuir.nivel : ""}`);
+      const agora = textoLocal(a);
+      som("ok"); toast(`${a.c} → ${agora}${antes && antes !== agora ? ` (estava em ${antes})` : ""}`);
       this.atribuir.ultimos.unshift(a.c); this.render(); this.painel(); return;
     }
     this.achado = a; som("bip");
