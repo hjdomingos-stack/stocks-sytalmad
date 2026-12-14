@@ -6,7 +6,7 @@
    2. Pica-se cada artigo. A 1.ª leitura conta 1 (ou as unidades da caixa do
       fornecedor); as seguintes somam. Com o teclado do ecrã escreve-se o total
       contado do artigo que está em cima (o primeiro algarismo substitui).
-      Quem conta NÃO vê o stock do sistema: conta-se o que está na prateleira.
+      Durante a contagem o stock do sistema não aparece: conta-se o que está na prateleira.
    3. "Terminar e enviar": a contagem vai para aprovação. Os artigos da estante
       que não foram contados ficam de fora (para os contar a zero: "Não há").
       Ver enviarContagem() em dados.js.
@@ -31,7 +31,7 @@ const TIPO_EL = { estante: "estante", palete: "palete", zona: "zona" };
    "gestor" = só os gestores, na lista "O que existe" (a contagem continua às cegas);
    "todos"  = todos, na lista "O que existe" (durante a contagem continua escondida);
    "sempre" = todos, também durante a contagem (sem contagem às cegas). */
-let INV_STOCK = "gestor";
+let INV_STOCK = "todos";     // escolha do dono (dez. 2026): todos veem o stock antes de contar
 const verStockInv = () => INV_STOCK === "gestor" ? D.gestor : true;
 const dataHora = iso => iso ? new Date(iso).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) : "";
 const difInv = l => Math.round((l.contado - l.sistema) * 1000) / 1000;
@@ -173,7 +173,7 @@ Inv.renderContar = function(){
   const l = linhaInv(Inv.ult), a = l && artigoPorCodigo(l.c);
   $("#inv-atual").innerHTML = !a ? `<div class="inv-espera"><h2>Pique o ${INV.linhas.length ? "próximo" : "primeiro"} artigo</h2>
       <p>Cada leitura soma 1 (uma caixa do fornecedor soma as unidades da caixa). Depois de picar, pode escrever no teclado o total que contou.</p>
-      ${INV_STOCK === "sempre" ? "" : `<p class="muted">Conte o que está na prateleira: o stock do sistema só o gestor vê, na aprovação.</p>`}</div>`
+      ${INV_STOCK === "sempre" ? "" : `<p class="muted">Conte o que está na prateleira, sem olhar para o stock da lista: as diferenças aparecem ao gestor, na aprovação.</p>`}</div>`
     : `<div class="etq-corpo"><div class="art-cod">${esc(a.c)}</div><div class="art-desc">${esc(a.d)}</div>
       <div class="art-meta">${a.loc ? `<span class="tag"><svg class="ic"><use href="#i-pin"/></svg>${esc(textoLocal(a))}</span>` : `<span class="tag sem">Sem localização</span>`}
         ${a.u ? `<span>Unidade <b>${esc(a.u)}</b></span>` : ""}

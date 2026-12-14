@@ -22,7 +22,7 @@ App web (estática, sem build) para o tablet do armazém de uma fábrica: picar 
 | `js/app.js` | pistola (keydown global), ecrã Picar, etiquetas, exportar, definições, teste da pistola, navegação `irPara()`, cliques (delegação num único listener), arranque |
 | `js/movimentos.js` | ecrã Movimentos: procura, anular (30 min), corrigir/anular pelo gestor com histórico |
 | `js/rececao.js` | separador Receção (todos): escolher o pedido (picar uma caixa, fim do nº, lista), picar o que chegou, registar; fechar/reabrir só gestores |
-| `js/inventario.js` | ecrã Inventário: contagem (pistola + teclado, às cegas), envio para aprovação, revisão/aprovação pelo gestor (`m-inv`) |
+| `js/inventario.js` | ecrã Inventário: «O que existe» (artigos por estante, com stock), contagem (pistola + teclado; o stock não aparece enquanto se conta), envio para aprovação, revisão/aprovação pelo gestor (`m-inv`) |
 | `js/gestao.js` | Encomendas (todos): pesquisa, pedido numerado, envio (partilha no Android/iPad, `.eml` no Windows); Gestão (artigos, fornecedores, pedidos, análises; só gestor) |
 | `js/pedido-pdf.js` | PDF do pedido de encomenda (jsPDF em `vendor/`, carregado a pedido; logótipo em `img/`) e `verPdf()` (pré-visualização com o pdf.js, `isEvalSupported: false`) |
 | `js/mapa.js` | mapa 2D em SVG (metros), editar layout, atribuir localizações |
@@ -42,7 +42,7 @@ Conceitos-chave:
 - Pistola: teclado HID com sufixo Enter; uma leitura dentro de um campo é uma rajada (< `OPC.rajada` ms entre teclas). Campos com `data-leitura` recebem o código lido.
 - Comandos de pistola: `#ENTRADA`, `#SAIDA`, `#ESCOLHER`, `#CONFIRMAR`, `#CANCELAR` (na Receção, `#CONFIRMAR` regista e `#CANCELAR` volta à lista).
 - Pedidos de encomenda: número gerado por trigger em `encomendas` (A + AAAAMM + 3 algarismos); dados do fornecedor em `fornecedores` (nif, morada, localidade, telefone); morada de entrega em `definicoes` chave `encomenda` (`DB.defEnc`). Estado `pendente` (número dado, envio por confirmar; muda-se mantendo o número ou anula-se = apaga-se) → `enviado` (confirmado, fechado pelo trigger `encomendas_alterar`); só os enviados contam. `dados_pdf` guarda o fornecedor e a morada como saíram no PDF; `criado_por_nome`/`enviado_por_nome` (trigger, `nome_utilizador()`) mostram quem fez/enviou.
-- Contagens de inventário: a contagem em curso fica no tablet (`INV`, `sy_<modo>_inv`); ao enviar vai para a tabela `contagens` ('por_aprovar'; nº I+AAAAMM+3). O trigger `contagens_criar` calcula o stock do sistema de cada linha à hora em que foi contada (`stock_em`); o gestor aprova com `fechar_contagem` (RPC), que cria movimentos ENTRADA/SAIDA de subtipo ACERTO (client_id `inv-<nº>-<código>`, ref. "Inventário <nº>"). Quem conta não vê o stock do sistema.
+- Contagens de inventário: a contagem em curso fica no tablet (`INV`, `sy_<modo>_inv`); ao enviar vai para a tabela `contagens` ('por_aprovar'; nº I+AAAAMM+3). O trigger `contagens_criar` calcula o stock do sistema de cada linha à hora em que foi contada (`stock_em`); o gestor aprova com `fechar_contagem` (RPC), que cria movimentos ENTRADA/SAIDA de subtipo ACERTO (client_id `inv-<nº>-<código>`, ref. "Inventário <nº>"). Antes de contar, a lista «O que existe» (`Inv.renderExiste`) mostra os artigos da localização com o stock a todos (`INV_STOCK = "todos"` em `inventario.js`; "gestor" ou "sempre" mudam isso); durante a contagem o stock não aparece.
 - Saídas: nunca maiores do que o stock (`saidaExcede()` em `dados.js` e trigger `movimentos_stock_suficiente`; a carga do Excel não é verificada).
 - Só gestores: Gestão, Exportar, desenhar o layout e atribuir localizações (`artigos_protege`; SQL corrido no SQL Editor, sem utilizador, passa).
 - Topo: estado da ligação + utilizador ligado (`perfis.nome` ou email) e perfil.
@@ -75,7 +75,7 @@ Conceitos-chave:
   - Saída nunca maior do que o stock; Exportar e atribuir localizações só para gestores.
   - Aviso de versão nova da app (barra "Atualizar agora") e pré-visualização dos PDFs dentro da app.
   - Receção contra a encomenda, separador próprio para o operador (picar a caixa encontra o pedido; faltas e a mais; sem rede); fechar/reabrir só gestor.
-  - Inventário: contagens por estante (ou à escolha), às cegas, aprovação dos acertos pelo gestor.
+  - Inventário: «O que existe» por estante (com stock, todos), contagens por estante (ou à escolha), aprovação dos acertos pelo gestor.
   - Design "Painel": menu lateral escuro (barra em baixo no telemóvel), título do ecrã no topo (`TITULOS` em `app.js`, `body[data-vista]`), cartões brancos, letra Inter; amarelo só no ativo/ação.
 - **Sempre que o `schema.sql` mudar**: avisar o dono para o correr de novo no SQL Editor do Supabase (é idempotente). O Claude não tem acesso ao Supabase real (sem token); o dono corre o SQL à mão.
 - **Por fazer (dono)**: preencher os fornecedores em Gestão → Fornecedores e a morada de entrega (na janela da encomenda, como gestor); atribuir localizações aos artigos; imprimir etiquetas; testar com a pistola, o tablet e o Outlook reais; apagar no GitHub os ramos antigos já integrados.
