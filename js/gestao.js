@@ -8,7 +8,7 @@
    - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
    - Gestão → Fornecedores: email, NIF, morada, telefone (pré-preenchem o email e o PDF).
    - Gestão → Pedidos: pedidos enviados e por confirmar (nº, fornecedor, artigos); voltar a gerar o PDF;
-     receção contra a encomenda (botão Receber; janela em js/rececao.js).
+     estado da receção de cada pedido (Receber abre-o no separador Receção, js/rececao.js).
    - Gestão → Análises: indicadores como a folha PAINEL do Excel.
    Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
    artigos_custos só é legível por gestores, por isso para operadores vem 0.

@@ -31,6 +31,7 @@
   <symbol id="i-email" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 6 9-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-inv" viewBox="0 0 24 24"><path d="M9 3.5h6v3H9zM9 5H6v15.5h12V5h-3M9 13.5l2 2 4-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-camiao" viewBox="0 0 24 24"><path d="M2.5 6h11v10h-11zM13.5 9.5h4l3.5 3.5v3h-7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="1.8" fill="#fff" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="18" r="1.8" fill="#fff" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -39,6 +40,7 @@
   <div class="marca" title="SYTALMAD · Stocks">SY</div>
   <nav>
     <button data-vista="picar" class="on"><svg class="ic"><use href="#i-scan"/></svg><span>Picar</span></button>
+    <button data-vista="rececao"><svg class="ic"><use href="#i-camiao"/></svg><span>Receção</span></button>
     <button data-vista="mapa"><svg class="ic"><use href="#i-mapa"/></svg><span>Mapa</span></button>
     <button data-vista="movs"><svg class="ic"><use href="#i-lista"/></svg><span>Movimentos</span><i class="badge" id="badge" hidden>0</i></button>
     <button data-vista="inventario"><svg class="ic"><use href="#i-inv"/></svg><span>Inventário</span></button>
@@ -179,6 +181,41 @@
     </div>
   </section>
 
+  <!-- ===================== RECEÇÃO (js/rececao.js) ===================== -->
+  <section class="vista" id="v-rececao">
+    <!-- escolher o pedido: picar uma caixa, escrever o nº (ou o fim) ou tocar na lista -->
+    <div id="rc-inicio">
+      <div class="info rc-novo">
+        <div><h2>Chegou mercadoria?</h2>
+          <p><b>Pique uma caixa</b> do que chegou: a app encontra o pedido. Ou escreva o <b>nº do pedido</b> que vem na guia (basta o fim: <b>4</b> para A202612004) ou o fornecedor, ou toque no pedido na lista.</p></div>
+        <div class="barra"><input class="input" id="rc-num" placeholder="Nº do pedido ou fornecedor" autocomplete="off" enterkeyhint="search"></div>
+      </div>
+      <p class="alerta" id="rc-aviso" hidden></p>
+      <div id="rc-lista"></div>
+    </div>
+    <!-- pedido aberto: guia, data, artigos do pedido e o que chegou agora -->
+    <div id="rc-pedido" hidden>
+      <div class="info rc-cab">
+        <div class="rc-tit"><h2 id="mr-tit"></h2><p class="muted" id="mr-info"></p></div>
+        <button class="btn" id="rc-voltar">Outro pedido</button>
+      </div>
+      <div class="cartao rc-corpo">
+        <div class="me-para">
+          <label class="campo-f"><span>Guia de transporte</span><input id="mr-guia" autocomplete="off" data-leitura placeholder="nº da guia (escreva ou pique)"></label>
+          <label class="campo-f"><span>Data da entrada</span><input id="mr-data" type="date"></label>
+        </div>
+        <p class="muted nota">Pique as caixas que chegaram (cada leitura soma; uma caixa do fornecedor soma as unidades da caixa) ou escreva em «Chegou agora». Só se regista o que tiver quantidade. No fim: <b>Registar entrada</b> (ou o código #CONFIRMAR).</p>
+        <div class="scroll"><table class="me-tab mr-tab" id="mr-tab"></table></div>
+        <div class="mr-resumo" id="mr-resumo"></div>
+        <div class="rc-pe"><span class="erro" id="mr-erro"></span><span class="esp"></span>
+          <button class="btn so-gestor" id="mr-reabrir" hidden>Reabrir a receção</button>
+          <button class="btn perigo so-gestor" id="mr-fechar-ped" hidden>Fechar pedido (o resto não vem)</button>
+          <button class="btn" id="mr-tudo">Chegou tudo o que falta</button>
+          <button class="btn pri" id="mr-registar">Registar entrada</button></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ===================== ETIQUETAS ===================== -->
   <section class="vista" id="v-etiquetas">
     <div class="barra">
@@ -292,7 +329,7 @@
         <span class="esp"></span><span class="muted" id="g-ped-info"></span>
       </div>
       <p class="alerta" id="g-ped-aviso" hidden></p>
-      <p class="muted nota">Quando a mercadoria chegar: <b>Receber</b> no pedido, picar o que chegou e registar a entrada. Picar um artigo aqui mostra os pedidos onde ele está.</p>
+      <p class="muted nota">A mercadoria que chega regista-se no separador <b>Receção</b> (operadores e gestores); <b>Receber</b> abre lá o pedido. Picar um artigo aqui mostra os pedidos onde ele está.</p>
       <div class="scroll" id="g-ped-tab"></div>
     </div>
 
@@ -405,27 +442,6 @@
 <div class="modal" id="m-procurar"><div class="caixa">
   <div class="cab"><input id="m-busca" placeholder="Código ou descrição…" autocomplete="off"><button class="btn" data-fechar>Fechar</button></div>
   <div class="corpo" id="m-res"></div>
-</div></div>
-
-<!-- Receção contra a encomenda (só gestores): ver js/rececao.js. Fica antes da m-assoc para
-     esta (código do fornecedor novo, picado na receção) aparecer por cima. -->
-<div class="modal" id="m-rec"><div class="caixa larga">
-  <div class="cab"><b id="mr-tit">Receção</b><span class="esp"></span><button class="btn" data-fechar>Fechar</button></div>
-  <div class="corpo">
-    <p class="muted" id="mr-info"></p>
-    <div class="me-para">
-      <label class="campo-f"><span>Guia de transporte</span><input id="mr-guia" autocomplete="off" placeholder="nº da guia (recomendado)"></label>
-      <label class="campo-f"><span>Data da entrada</span><input id="mr-data" type="date"></label>
-    </div>
-    <p class="muted nota">Pique as caixas que chegaram (cada leitura soma; uma caixa do fornecedor soma as unidades da caixa) ou escreva em «Chegou agora». Só se regista o que tiver quantidade.</p>
-    <div class="scroll"><table class="me-tab mr-tab" id="mr-tab"></table></div>
-    <div class="mr-resumo" id="mr-resumo"></div>
-  </div>
-  <div class="pe"><span class="erro" id="mr-erro"></span>
-    <button class="btn" id="mr-reabrir" hidden>Reabrir a receção</button>
-    <button class="btn perigo" id="mr-fechar-ped">Fechar pedido (o resto não vem)</button>
-    <button class="btn" id="mr-tudo">Chegou tudo o que falta</button>
-    <button class="btn pri" id="mr-registar">Registar entrada</button></div>
 </div></div>
 
 <!-- Código desconhecido (ex.: caixa do fornecedor): ligar a um artigo. Ver abrirAssociar() em app.js -->

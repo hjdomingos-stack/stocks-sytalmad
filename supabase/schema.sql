@@ -328,11 +328,11 @@ do $$ begin
 end $$;
 
 -- ---------------------------------------------------------------------
---  Receção contra a encomenda (só gestores)
---  Quando a mercadoria chega, o gestor abre o pedido enviado, pica o que
+--  Receção contra a encomenda (separador Receção: operadores e gestores)
+--  Quando a mercadoria chega, o operador abre o pedido enviado, pica o que
 --  chegou e regista as entradas ligadas ao pedido (movimentos.encomenda).
 --  Recebido de cada artigo = soma dessas entradas (não anuladas): v_rececao.
---  Se o resto já não vem, o gestor fecha a receção com motivo.
+--  Se o resto já não vem, um gestor fecha a receção com motivo (fechar_rececao).
 -- ---------------------------------------------------------------------
 create or replace function public.movimentos_encomenda_valida() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -340,9 +340,6 @@ begin
   if new.encomenda is null then return new; end if;
   -- correção de outro campo de uma entrada já ligada: não volta a verificar
   if tg_op = 'UPDATE' and new.encomenda is not distinct from old.encomenda and new.codigo = old.codigo then return new; end if;
-  if not (public.e_gestor() or auth.uid() is null) then
-    raise exception 'Só um gestor faz a receção das encomendas' using errcode = '42501';
-  end if;
   if new.tipo <> 'ENTRADA' then raise exception 'Só as entradas se ligam a um pedido de encomenda' using errcode = '23514'; end if;
   if not exists (select 1 from public.encomendas e, jsonb_array_elements(e.linhas) l
                  where e.numero = new.encomenda and e.estado = 'enviado' and l->>'codigo' = new.codigo) then
