@@ -15,6 +15,9 @@
       de ACERTO: entrada se sobra, saída se falta) ou rejeita com motivo.
       Ver fecharContagem() em dados.js e a função fechar_contagem no schema.sql.
    A contagem em curso fica guardada no tablet (INV): se a app fechar, continua.
+   Antes de contar, "O que existe" mostra os artigos da localização escolhida
+   (ou todos, com procura): localização e data da última contagem aprovada.
+   A quantidade em stock aparece conforme INV_STOCK (ver abaixo).
    ===================================================================== */
 const Inv = {
   ult: null,      // código do artigo que está em cima (o teclado mexe nele)
@@ -24,6 +27,12 @@ const Inv = {
   sel: new Set()  // na revisão: códigos marcados para acertar
 };
 const TIPO_EL = { estante: "estante", palete: "palete", zona: "zona" };
+/* Quem vê a quantidade em stock no Inventário:
+   "gestor" = só os gestores, na lista "O que existe" (a contagem continua às cegas);
+   "todos"  = todos, na lista "O que existe" (durante a contagem continua escondida);
+   "sempre" = todos, também durante a contagem (sem contagem às cegas). */
+let INV_STOCK = "gestor";
+const verStockInv = () => INV_STOCK === "gestor" ? D.gestor : true;
 const dataHora = iso => iso ? new Date(iso).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) : "";
 const difInv = l => Math.round((l.contado - l.sistema) * 1000) / 1000;
 
@@ -39,9 +48,34 @@ Inv.render = function(){
   const sel = $("#inv-zona").value;
   $("#inv-zona").innerHTML = `<option value="">Artigos à escolha (pique os que quiser contar)</option>` +
     zonasInv().map(({ e, n }) => `<option value="${e.id}" ${e.id === sel ? "selected" : ""}>${TIPO_EL[e.tipo][0].toUpperCase() + TIPO_EL[e.tipo].slice(1)} ${esc(e.codigo)}${e.rotulo ? " · " + esc(e.rotulo) : ""} · ${n} ${n === 1 ? "artigo" : "artigos"}</option>`).join("");
-  Inv.renderLista(DB.contagens || []);
-  lerContagens().then(l => { if (vista === "inventario" && !INV) Inv.renderLista(l); })
+  Inv.renderLista(DB.contagens || []); Inv.renderExiste();
+  lerContagens().then(l => { if (vista === "inventario" && !INV){ Inv.renderLista(l); Inv.renderExiste(); } })
     .catch(e => { console.warn(e); $("#inv-aviso").hidden = false; $("#inv-aviso").textContent = e.message; });
+};
+
+/* ---------- o que existe (antes de contar) ---------- */
+/* Data da última contagem aprovada em que entrou cada artigo (das contagens lidas) */
+function ultimasContagens(){
+  const m = new Map();
+  for (const c of DB.contagens || []) if (c.estado === "aprovada")
+    for (const l of c.linhas) if (!m.has(l.c) || m.get(l.c) < c.data) m.set(l.c, c.data);
+  return m;
+}
+Inv.renderExiste = function(){
+  const id = $("#inv-zona").value, el = id && elemento(id), q = $("#inv-q").value.trim(), ult = ultimasContagens(), stock = verStockInv();
+  let l = el ? DB.artigos.filter(a => a.loc === el.id) : q ? filtrar(q) : DB.artigos;
+  if (el && q){ const k = new Set(filtrar(q).map(a => a.c)); l = l.filter(a => k.has(a.c)); }
+  l = l.slice().sort((a, b) => (textoLocal(a) || "~").localeCompare(textoLocal(b) || "~", "pt", { numeric: true }) || a.c.localeCompare(b.c));
+  const n = l.length, mostra = l.slice(0, el ? 500 : 60);
+  $("#inv-existe-tit").textContent = el ? `O que existe em ${el.codigo}` : "O que existe no armazém";
+  $("#inv-existe-info").textContent = `${n} ${n === 1 ? "artigo" : "artigos"}${stock ? "" : " · a quantidade só o gestor vê (a contagem é às cegas)"}`;
+  $("#inv-existe-tab").innerHTML = !n ? `<p class="muted inv-vazio">${el ? "Ainda não há artigos atribuídos a esta localização (Mapa → Atribuir artigos)." : "Nenhum artigo encontrado."}</p>` :
+    `<div class="scroll"><table><tr><th>Código</th><th>Descrição</th><th>Localização</th><th>Última contagem</th>${stock ? `<th class="n">Em stock</th>` : ""}</tr>
+    ${mostra.map(a => { const s = stockEstimado(a), d = ult.get(a.c); return `<tr><td class="cod">${esc(a.c)}</td><td>${esc(a.d)}</td>
+      <td>${a.loc ? `<i class="tag-p">${esc(textoLocal(a))}</i>` : `<span class="muted">sem localização</span>`}</td>
+      <td>${d ? dataPT(d.slice(0, 10)) : `<span class="muted">nunca contado</span>`}</td>
+      ${stock ? `<td class="n inv-n" style="color:${s < 0 ? "var(--erro)" : "inherit"}">${fmt(s)}${a.u ? ` <span class="muted">${esc(a.u)}</span>` : ""}</td>` : ""}</tr>`; }).join("")}</table></div>
+    ${n > mostra.length ? `<p class="muted nota inv-vazio">A mostrar ${mostra.length} de ${n}. Escolha a localização em cima ou procure (ou pique) o artigo.</p>` : ""}`;
 };
 
 /* ---------- lista das contagens enviadas ---------- */
@@ -82,7 +116,7 @@ Inv.cancelar = async function(){
 const linhaInv = c => INV && INV.linhas.find(l => l.c === c);
 /* leitura da pistola com o separador Inventário aberto (cf = código do fornecedor: a caixa vale cf.un) */
 Inv.lido = function(a, cf){
-  if (!lerINV()){ som("erro"); return toast("Escolha o que vai contar e carregue em Começar a contar.", true); }
+  if (!lerINV()){ som("bip"); $("#inv-q").value = a.c; return Inv.renderExiste(); }   // antes de contar: picar mostra o artigo em "O que existe"
   const un = cf ? cf.un : 1;
   let l = linhaInv(a.c);
   if (l) l.qt = Math.round((l.qt + un) * 1000) / 1000;
@@ -139,19 +173,20 @@ Inv.renderContar = function(){
   const l = linhaInv(Inv.ult), a = l && artigoPorCodigo(l.c);
   $("#inv-atual").innerHTML = !a ? `<div class="inv-espera"><h2>Pique o ${INV.linhas.length ? "próximo" : "primeiro"} artigo</h2>
       <p>Cada leitura soma 1 (uma caixa do fornecedor soma as unidades da caixa). Depois de picar, pode escrever no teclado o total que contou.</p>
-      <p class="muted">Conte o que está na prateleira: o stock do sistema só o gestor vê, na aprovação.</p></div>`
+      ${INV_STOCK === "sempre" ? "" : `<p class="muted">Conte o que está na prateleira: o stock do sistema só o gestor vê, na aprovação.</p>`}</div>`
     : `<div class="etq-corpo"><div class="art-cod">${esc(a.c)}</div><div class="art-desc">${esc(a.d)}</div>
       <div class="art-meta">${a.loc ? `<span class="tag"><svg class="ic"><use href="#i-pin"/></svg>${esc(textoLocal(a))}</span>` : `<span class="tag sem">Sem localização</span>`}
         ${a.u ? `<span>Unidade <b>${esc(a.u)}</b></span>` : ""}
         ${el && a.loc !== el.id ? `<span class="inv-fora">não é de ${esc(el.codigo)}</span>` : ""}</div>
-      <div class="numeros"><div class="qtd"><div class="l">Contado</div><div class="n">${esc(Inv.txt ?? qtTxt(l.qt))}</div></div></div></div>`;
+      <div class="numeros"><div class="qtd"><div class="l">Contado</div><div class="n">${esc(Inv.txt ?? qtTxt(l.qt))}</div></div>
+        ${INV_STOCK === "sempre" ? `<div class="qtd inv-sis"><div class="l">No sistema</div><div class="n">${fmt(stockEstimado(a))}</div></div>` : ""}</div></div>`;
   const ord = INV.linhas.slice().reverse();
   $("#inv-tab").innerHTML = (ord.length ? `<div class="forn"><div class="forn-cab"><h2>Contados</h2><span class="muted">toque num artigo para o corrigir no teclado</span></div>
-    <div class="scroll"><table><tr><th>Código</th><th>Descrição</th><th>Localização</th><th class="n">Contado</th><th></th></tr>
+    <div class="scroll"><table><tr><th>Código</th><th>Descrição</th><th>Localização</th><th class="n">Contado</th>${INV_STOCK === "sempre" ? `<th class="n">No sistema</th>` : ""}<th></th></tr>
     ${ord.map(x => { const b = artigoPorCodigo(x.c); return `<tr class="inv-l ${x.c === Inv.ult ? "ativo" : ""}" data-invsel="${esc(x.c)}">
       <td class="cod">${esc(x.c)}</td><td>${esc(b?.d || "")}</td>
       <td>${b?.loc ? `<i class="tag-p">${esc(textoLocal(b))}</i>` : `<span class="muted">sem</span>`}</td>
-      <td class="n inv-n">${fmt(x.qt)}</td>
+      <td class="n inv-n">${fmt(x.qt)}</td>${INV_STOCK === "sempre" && b ? `<td class="n ${x.qt !== stockEstimado(b) ? "dif-menos" : ""}">${fmt(stockEstimado(b))}</td>` : ""}
       <td><button class="btn" data-invrm="${esc(x.c)}" title="Tirar da contagem" aria-label="Tirar ${esc(x.c)} da contagem">✕</button></td></tr>`; }).join("")}
     </table></div></div>` : "") +
     (faltam.length ? `<div class="forn"><div class="forn-cab"><h2>Por contar em ${esc(el.codigo)}</h2><span class="muted">${faltam.length} ${faltam.length === 1 ? "artigo" : "artigos"} · pique-os ou, se não estão lá, toque em "Não há"</span></div>
@@ -221,3 +256,7 @@ $("#m-inv").addEventListener("change", e => {
   const c = e.target.dataset.misel; if (c === undefined) return;
   e.target.checked ? Inv.sel.add(c) : Inv.sel.delete(c); Inv.renderRev();
 });
+
+/* "O que existe": muda com a localização escolhida e com a procura */
+$("#inv-zona").addEventListener("change", () => Inv.renderExiste());
+$("#inv-q").addEventListener("input", () => Inv.renderExiste());
