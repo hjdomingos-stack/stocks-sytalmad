@@ -471,6 +471,18 @@ td.acoes .btn{min-height:38px;padding:7px 12px;margin-left:4px;box-shadow:none;b
 #impressao{display:none}
 @media (prefers-reduced-motion:reduce){.ilustr .laser,.estado.sinc .p,#mapa-svg .el.achado .anel{animation:none}}
 
+/* ---------- receção contra a encomenda (janela m-rec) ---------- */
+.mr-tab tr.ativo td{background:var(--azul-s)}
+.mr-tab tr.ja-completo td{color:var(--ink3)}
+.mr-tab .me-qt{width:96px}
+.mr-tab td.falta{color:var(--saida);font-weight:750}
+/* Coluna Receção da lista de pedidos: estado em cima, botão Receber / Ver receção por baixo */
+.ped-rec .btn{display:flex;margin-top:6px;min-height:38px;padding:7px 14px;white-space:nowrap}
+.mr-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px}
+.mr-resumo>div{background:var(--cinza);border-radius:12px;padding:10px 14px;font-size:14px}
+.mr-resumo>div b{font-size:20px;margin-right:4px}
+.mr-resumo>div.aviso{background:var(--saida-s)}
+.mr-resumo p{margin:0}
 /* ---------- inventário (contagens) ---------- */
 #v-inventario{--accent:var(--azul);--accent-s:var(--azul-s)}
 .inv-novo{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 24px;margin-bottom:16px}

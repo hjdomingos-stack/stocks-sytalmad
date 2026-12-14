@@ -7,12 +7,13 @@
      confirmar" até alguém o marcar como enviado (ou o anular).
    - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
    - Gestão → Fornecedores: email, NIF, morada, telefone (pré-preenchem o email e o PDF).
-   - Gestão → Pedidos: pedidos enviados e por confirmar (nº, fornecedor, artigos); voltar a gerar o PDF.
+   - Gestão → Pedidos: pedidos enviados e por confirmar (nº, fornecedor, artigos); voltar a gerar o PDF;
+     receção contra a encomenda (botão Receber; janela em js/rececao.js).
    - Gestão → Análises: indicadores como a folha PAINEL do Excel.
    Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
    artigos_custos só é legível por gestores, por isso para operadores vem 0.
    ===================================================================== */
-const G = { aba: "artigos", enc: "por", fil: "todos", ord: "c", desc: false };
+const G = { aba: "artigos", enc: "por", fil: "todos", ord: "c", desc: false, pedf: "todos" };   // pedf: Pedidos → todos | receber
 
 function estadoArt(a){
   const s = stockEstimado(a);
@@ -344,7 +345,12 @@ function renderGestao(){
   $$(".g-aba").forEach(s => { s.hidden = s.id !== "g-" + G.aba; });
   if (G.aba === "artigos") renderGArtigos();
   else if (G.aba === "fornecedores") renderGFornecedores();
-  else if (G.aba === "pedidos") renderGPedidos();
+  else if (G.aba === "pedidos"){
+    renderGPedidos();
+    // o que já chegou de cada pedido (receção) vem do servidor: lê-se ao abrir o separador
+    lerRecebido().then(() => { $("#g-ped-aviso").hidden = true; if (vista === "gestao" && G.aba === "pedidos") renderGPedidos(); })
+      .catch(e => { console.warn(e); $("#g-ped-aviso").hidden = false; $("#g-ped-aviso").textContent = e.message; });
+  }
   else renderAnalises();
 }
 
@@ -408,18 +414,21 @@ async function guardarFormForn(){
    --------------------------------------------------------------------- */
 function renderGPedidos(){
   const q = chave($("#g-ped-busca").value.trim()), todos = DB.encomendas || [];
-  const l = todos.map((e, i) => ({ e, i })).filter(({ e }) => !q || chave([e.numero, e.forn, ...e.linhas.map(x => x.codigo + " " + x.descricao)].join(" ")).includes(q));
-  const nPend = todos.filter(e => !pedEnviado(e)).length;
-  $("#g-ped-info").textContent = `${todos.length - nPend} pedidos enviados${nPend ? ` · ${nPend} por confirmar` : ""}`;
-  $("#g-ped-tab").innerHTML = !l.length ? `<div class="vazio-tab">${q ? "Nenhum pedido corresponde à pesquisa." : "Ainda não há pedidos."}</div>` :
-    `<table class="t-art"><tr><th>Nº pedido</th><th>Estado</th><th>Fornecedor</th><th>Email</th><th>Artigos</th><th>Prazo</th><th></th></tr>
+  $$("[data-gpedf]").forEach(b => b.classList.toggle("on", b.dataset.gpedf === G.pedf));
+  const l = todos.map((e, i) => ({ e, i })).filter(({ e }) => (!q || chave([e.numero, e.forn, ...e.linhas.map(x => x.codigo + " " + x.descricao)].join(" ")).includes(q))
+    && (G.pedf !== "receber" || recAberta(e)));
+  const nPend = todos.filter(e => !pedEnviado(e)).length, nRec = todos.filter(recAberta).length;
+  $("#g-ped-info").textContent = `${todos.length - nPend} pedidos enviados · ${nRec} por receber${nPend ? ` · ${nPend} por confirmar` : ""}`;
+  $("#g-ped-tab").innerHTML = !l.length ? `<div class="vazio-tab">${q ? "Nenhum pedido corresponde à pesquisa." : G.pedf === "receber" ? "Nenhum pedido à espera de mercadoria." : "Ainda não há pedidos."}</div>` :
+    `<table class="t-art"><tr><th>Nº pedido</th><th>Estado</th><th>Fornecedor</th><th>Artigos</th><th>Prazo</th><th>Receção</th><th></th></tr>
     ${l.map(({ e, i }) => `<tr><td class="cod">${esc(e.numero || "—")}</td>
       <td>${pedEnviado(e) ? `Enviado ${dataPT((e.enviado || e.data || "").slice(0, 10))}${e.envPor ? ` <span class="muted">por ${esc(e.envPor)}</span>` : ""}`
         : `<span class="est est-ENCOMENDAR">por confirmar</span> <span class="muted">${dataPT((e.data || "").slice(0, 10))}</span>`}
         ${e.por ? `<div class="muted">feito por ${esc(e.por)}</div>` : ""}</td>
-      <td>${esc(e.forn)}</td><td class="muted">${esc(e.email || "")}</td>
+      <td>${esc(e.forn)}${e.email ? `<div class="muted">${esc(e.email)}</div>` : ""}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
       <td>${dataPT(e.prazo)}</td>
+      <td class="ped-rec">${celRececao(e)}${estadoRececao(e) ? `<button class="btn ${recAberta(e) ? "pri" : ""}" data-gprec="${i}">${recAberta(e) ? "Receber" : "Ver receção"}</button>` : ""}</td>
       <td class="ped-acoes">${e.numero ? botoesPedido(e, i) : ""}</td></tr>`).join("")}</table>`;
 }
 /* Volta a gerar o PDF de um pedido já criado. Usa os dados do fornecedor e a morada de entrega

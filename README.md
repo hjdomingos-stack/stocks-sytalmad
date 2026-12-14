@@ -33,7 +33,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | **Etiquetas** | Etiquetas dos artigos; folha de comandos da pistola | todos |
 | **Encomendas** | Artigos abaixo do mínimo; encomendar por email (Outlook) | todos (valores €: gestor) |
 | **Exportar** 🔒 | Plano B: CSV para continuar no Excel | só gestor |
-| **Gestão** 🔒 | Artigos (criar, editar, desativar) e análises | só gestor |
+| **Gestão** 🔒 | Artigos (criar, editar, desativar), fornecedores, pedidos e **receção das encomendas**, análises | só gestor |
 | **Definições** | Nome do tablet, opções, teste da pistola; endereço do Supabase só para o gestor (*Avançado*) ou enquanto a app não está ligada | todos |
 
 **Picar.** Um código de barras por artigo (o mesmo para entradas e saídas).
@@ -72,6 +72,12 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
 - *Fornecedores*: todos os fornecedores dos artigos (e os criados aqui), com email, Cc, NIF, telefone e morada. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os que não têm email ou morada aparecem como "por preencher".
 - *Pedidos*: os pedidos de encomenda (nº, estado *Enviado + data* ou *por confirmar*, fornecedor, artigos, prazo), com pesquisa e os botões **Ver** (pré-visualizar) e **PDF** (descarregar de novo). O PDF volta a sair com os dados do fornecedor e a morada de entrega guardados com o pedido (como foram enviados), mesmo que a ficha do fornecedor mude depois.
+- **Receção contra a encomenda** (só gestores): quando a mercadoria chega, Gestão → Pedidos → **Receber** no pedido (o filtro *Por receber* mostra só os que esperam mercadoria; picar um artigo na lista mostra os pedidos onde ele está). Na janela:
+  - escreve-se a guia de transporte e a data; para cada artigo vê-se *encomendado*, *já recebido* e *falta*;
+  - pica-se o que chegou: cada leitura soma 1 (uma caixa com código do fornecedor soma as unidades da caixa); também se escreve a quantidade ou se toca em **Tudo**. Um artigo que não está no pedido é recusado;
+  - o resumo mostra o que fica completo, o que fica **com falta** e o que vem **a mais**; **Registar entrada** cria as entradas (com a guia e o nº do pedido) de uma só vez;
+  - o pedido fica *por receber* → *parcial* → *recebido*. Pode receber-se em várias vezes (várias guias). Se o resto não vem: **Fechar pedido** (com motivo; fica quem e quando); um pedido fechado pode reabrir-se.
+  - As entradas normais do Picar continuam a funcionar como antes e não ficam ligadas a pedidos.
 - Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos). Um pedido por confirmar que é anulado é apagado; se era o último, o número volta a ser usado no pedido seguinte.
 - *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
 
@@ -91,6 +97,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Exportar (plano B) | | ✓ |
 | Dados do fornecedor (NIF, morada…) nos pedidos | ✓ (na encomenda) | ✓ (e em Gestão → Fornecedores) |
 | Morada de entrega ("Entregar em") dos pedidos | | ✓ |
+| Receção contra a encomenda (receber, fechar, reabrir) | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
 | Desligar / mudar esse código | quem o ligou | ✓ |
 | Ver valores em € | | ✓ |
@@ -142,8 +149,9 @@ O texto do código de barras é a forma "normalizada" do código do artigo (sem 
 | `movimentos_historico` | auditoria das correções e anulações (só gestores leem) |
 | `armazem_elementos`, `definicoes` | layout do armazém |
 | `perfis` | quem é gestor |
-| `fornecedores`, `encomendas` | email, NIF e morada de cada fornecedor; pedidos de encomenda (número, estado por confirmar/enviado, prazo, linhas, dados do PDF) |
+| `fornecedores`, `encomendas` | email, NIF e morada de cada fornecedor; pedidos de encomenda (número, estado por confirmar/enviado, prazo, linhas, dados do PDF; receção fechada por quem, quando e porquê) |
 | `codigos_fornecedor` | códigos de barras dos fornecedores → artigo, unidades por leitura |
+| `v_rececao` | quanto já chegou de cada artigo de cada pedido (soma das entradas com `movimentos.encomenda`) |
 | `contagens` | contagens de inventário (nº I+AAAAMM+3, linhas com contado e stock do sistema à hora da contagem, por aprovar/aprovada/rejeitada); aprovar = função `fechar_contagem` (só gestores), que cria os movimentos de ACERTO |
 | `v_stock` | stock atual, estado (OK / ENCOMENDAR / NEGATIVO / A ESGOTAR), consumo, rotação |
 | `v_movimentos_orfaos` | movimentos com códigos que não existem nos artigos |
@@ -200,6 +208,7 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Saber onde está um artigo | Mapa → picar o artigo (a estante pisca) |
 | Pôr artigos numa estante | gestor: Mapa → tocar na estante → *Atribuir artigos* → picar |
 | Encomendar | Encomendas → procurar ou **Encomendar** → quantidades → **Enviar por email (Outlook)** (PDF com nº de pedido) |
+| Receber uma encomenda | gestor: Gestão → Pedidos → *Por receber* → **Receber** → guia → picar → **Registar entrada** |
 | Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
 | Contar uma estante | Inventário → escolher a estante → **Começar a contar** → picar cada artigo (teclado: total contado) → **Terminar e enviar** |
 | Acertar o stock depois de uma contagem | gestor: Inventário → **Rever e aprovar** → escolher as diferenças a acertar → **Aprovar** (ou **Rejeitar** com motivo) |
