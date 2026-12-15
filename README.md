@@ -38,8 +38,9 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | **Definições** | Nome do tablet, opções, teste da pistola; endereço do Supabase só para o gestor (*Avançado*) ou enquanto a app não está ligada | todos |
 
 **Picar.** Um código de barras por artigo (o mesmo para entradas e saídas).
-- Modo **Escolher** (o normal): pica-se, escreve-se a quantidade e carrega-se em **Entrada** ou **Saída**. Os botões mostram com quanto fica o stock.
-- Modos fixos **Entrada** / **Saída**: para lotes (ex.: descarregar uma guia). Cada leitura conta como entrada (ou saída); aqui escolhe-se também DEVOLUÇÃO ou ACERTO, a guia de transporte ou a obra.
+- Escolhe-se em cima o modo **Entrada** ou **Saída** (fica escolhido até se mudar). Cada leitura conta como entrada (ou saída); escolhe-se também DEVOLUÇÃO ou ACERTO, a guia de transporte ou a obra.
+- Entrada de **DEVOLUÇÃO** (ex.: restos de uma obra): em vez do campo Pedido aparece o campo **Obra** (opcional). O nº da obra fica nas observações do movimento («Devolução da obra …»): procura-se em Movimentos e sai no CSV. Uma devolução nunca fica ligada a um pedido.
+- O modo **Escolher** (picar e só depois carregar em Entrada ou Saída) está desligado por agora: `MODO_ESCOLHER` no início de `js/app.js`.
 - **Códigos do fornecedor**: as caixas chegam com o código de barras do fornecedor (EAN), que não é o do artigo. Na primeira vez que se pica um código desconhecido, a app pergunta a que artigo corresponde (pica-se a etiqueta do artigo ou procura-se) e **quantas unidades vale cada leitura** (ex.: caixa de 50 → 50). Daí em diante, picar a caixa é o mesmo que picar o artigo e soma as unidades da caixa. Funciona sem rede (envia depois). Se ligou ao artigo errado: no cartão, **Artigo errado?** O gestor vê e desliga os códigos de cada artigo em Gestão → Artigos. É uma **opção** de cada tablet (Definições → Opções, ligada de origem): as etiquetas da SYTALMAD e o registo como antes funcionam sempre; desligada, um código desconhecido volta a dar só "Código não encontrado".
 - Picar o mesmo artigo outra vez soma +1. Mostra stock, mínimo, localização e uma mini-planta.
 - **Uma saída nunca pode ser maior do que o stock.** Se a quantidade passa o stock, o cartão fica com um aviso vermelho e o botão Saída não funciona (no modo fixo Saída, picar outro artigo não regista o anterior). A base de dados também recusa (trigger `movimentos_stock_suficiente`), por isso dois tablets ao mesmo tempo não conseguem tirar as mesmas unidades: o segundo fica com o registo em *erro* na lista Movimentos (pode anulá-lo). Se o stock na app está abaixo do real, primeiro regista-se a entrada (ou o gestor corrige). Vale também para as correções feitas pelo gestor.
@@ -52,7 +53,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 
 **Etiquetas.**
 - *Etiquetas dos artigos*: Code 128, em A4 (3×8, 70×37 mm) ou impressora Zebra (50×25 ou 100×50 mm), com a localização.
-- *Folha de comandos* (opcional): uma folha A4 para colar ao lado do tablet com ENTRADA, SAÍDA, ESCOLHER, CONFIRMAR e CANCELAR, para mudar de modo sem largar a pistola.
+- *Folha de comandos* (opcional): uma folha A4 para colar ao lado do tablet com ENTRADA, SAÍDA, CONFIRMAR e CANCELAR (e ESCOLHER, se o modo Escolher estiver ligado), para mudar de modo sem largar a pistola.
 
 **Encomendas.** Artigos com stock abaixo do mínimo, por fornecedor, com o que falta e o consumo médio.
 - **Procurar** (código ou descrição, ou picar com a pistola): filtra a lista e mostra também os **outros artigos** (que não estão abaixo do mínimo), para os poder encomendar.
@@ -76,10 +77,10 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - O filtro *Por receber* mostra os pedidos à espera de mercadoria, com o estado da receção; **Ver receção** abre o pedido no separador Receção.
 
 **Entradas de um pedido** (Picar, todos). Quando chega mercadoria com guia:
-- No **Picar** (modo Entrada ou Escolher), escreve-se no campo **Pedido** o nº que vem na guia (basta o fim: **4** para A202612004; o nome do fornecedor também serve). Aparece a barra verde «A dar entrada para o pedido Nº …» e, a partir daí, pica-se como sempre: cada entrada de um artigo do pedido fica ligada a ele. O cartão do artigo mostra o encomendado, o que já chegou e o que falta.
+- No **Picar** (modo Entrada), escreve-se no campo **Pedido** o nº que vem na guia (basta o fim: **4** para A202612004; o nome do fornecedor também serve). Aparece a barra verde «A dar entrada para o pedido Nº …» e, a partir daí, pica-se como sempre: cada entrada de um artigo do pedido fica ligada a ele. O cartão do artigo mostra o encomendado, o que já chegou e o que falta.
 - Um artigo que não está no pedido entra como entrada normal, com a nota «Chegou com o pedido … (fora do pedido)».
 - O pedido sai do campo quando chega tudo, com **Terminar**, ou no dia seguinte (a guia de transporte limpa-se com ele).
-- **Sem nº na guia**: deixa-se o campo vazio. Se o artigo picado está em pedidos à espera, o cartão mostra-os (o mais antigo primeiro, com o que falta) para tocar no certo, ou **Não é de nenhum pedido** (entrada normal).
+- **Sem nº na guia**: deixa-se o campo vazio. Se o artigo picado está em pedidos à espera em que ainda falta chegar esse artigo, o cartão mostra-os sempre (o mais antigo primeiro, com o que falta) para tocar no certo, ou **Não é de nenhum pedido** (entrada normal; vale só para essa picagem). As entradas sem pedido não contam para nenhum pedido.
 - **Encomenda feita fora da app** (por exemplo, antes de se começar a usar a app): o nº não existe aqui, e a app pergunta se é para o usar como referência. As entradas ficam normais, com a nota «Pedido … (encomenda fora da app)», e encontram-se em Movimentos pelo nº.
 - Funciona sem rede, como qualquer entrada (fica na fila do tablet).
 

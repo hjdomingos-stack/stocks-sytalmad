@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body data-modo="ESCOLHER" data-vista="picar">
+<body data-modo="ENTRADA" data-vista="picar">
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M17 8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -60,8 +60,8 @@
   <button class="estado" id="estado" title="Sincronizar agora"></button>
   <button class="utilizador" id="utilizador" data-vista="config" title="Utilizador ligado (Definições para terminar a sessão)"></button>
   <div class="modo" role="group" aria-label="Tipo de registo">
-    <button data-modo="ESCOLHER" class="on" title="Escolhe-se entrada ou saída depois de picar">Escolher</button>
-    <button data-modo="ENTRADA">Entrada</button>
+    <button data-modo="ESCOLHER" hidden title="Escolhe-se entrada ou saída depois de picar">Escolher</button>
+    <button data-modo="ENTRADA" class="on">Entrada</button>
     <button data-modo="SAIDA">Saída</button>
   </div>
 </header>
