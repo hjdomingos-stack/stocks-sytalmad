@@ -71,11 +71,14 @@
   <section class="vista on" id="v-picar">
     <div class="ctx">
       <label class="campo" id="w-data"><span>Data</span><input type="date" id="c-data"></label>
+      <label class="campo" id="w-ped"><span>Pedido · entradas</span><input id="c-ped" autocomplete="off" inputmode="search" enterkeyhint="done" placeholder="nº na guia (ex.: 4)"></label>
       <label class="campo" id="w-guia"><span>Guia de transporte · entradas</span><input id="c-guia" autocomplete="off" placeholder="opcional"></label>
       <label class="campo" id="w-obra"><span>Obra · saídas</span><input id="c-obra" list="l-obras" autocomplete="off" placeholder="opcional"></label>
       <div class="seg" id="c-tipo"></div>
     </div>
     <datalist id="l-obras"></datalist>
+    <!-- pedido escolhido no campo Pedido: as entradas ficam ligadas a ele (ver app.js, pedidoAtivo) -->
+    <div class="ped-barra" id="ped-barra" hidden></div>
     <div class="picar">
       <div class="col-esq">
         <div class="cartao" id="cartao"></div>
@@ -187,35 +190,31 @@
 
   <!-- ===================== RECEÇÃO (js/rececao.js) ===================== -->
   <section class="vista" id="v-rececao">
-    <!-- escolher o pedido: picar uma caixa, escrever o nº (ou o fim) ou tocar na lista -->
+    <!-- lista dos pedidos: escrever o nº (ou o fim) ou o fornecedor, picar um artigo, ou tocar no pedido -->
     <div id="rc-inicio">
       <div class="info rc-novo">
-        <div><h2>Chegou mercadoria?</h2>
-          <p><b>Pique uma caixa</b> do que chegou: a app encontra o pedido. Ou escreva o <b>nº do pedido</b> que vem na guia (basta o fim: <b>4</b> para A202612004) ou o fornecedor, ou toque no pedido na lista.</p></div>
+        <div><h2>O que já chegou de cada pedido</h2>
+          <p>As entradas dão-se no <b>Picar</b>: escreva no campo <b>Pedido</b> o nº que vem na guia (basta o fim: <b>4</b> para A202612004) e pique as caixas; ficam ligadas ao pedido. Aqui vê o que já chegou e o que falta.</p></div>
         <div class="barra"><input class="input" id="rc-num" placeholder="Nº do pedido ou fornecedor" autocomplete="off" enterkeyhint="search"></div>
       </div>
       <p class="alerta" id="rc-aviso" hidden></p>
       <div id="rc-lista"></div>
     </div>
-    <!-- pedido aberto: guia, data, artigos do pedido e o que chegou agora -->
+    <!-- pedido aberto (só leitura): encomendado / recebido / falta e as entradas ligadas ao pedido -->
     <div id="rc-pedido" hidden>
       <div class="info rc-cab">
         <div class="rc-tit"><h2 id="mr-tit"></h2><p class="muted" id="mr-info"></p></div>
+        <button class="btn pri" id="rc-dar">Dar entrada no Picar</button>
         <button class="btn" id="rc-voltar">Outro pedido</button>
       </div>
       <div class="cartao rc-corpo">
-        <div class="me-para">
-          <label class="campo-f"><span>Guia de transporte</span><input id="mr-guia" autocomplete="off" data-leitura placeholder="nº da guia (escreva ou pique)"></label>
-          <label class="campo-f"><span>Data da entrada</span><input id="mr-data" type="date"></label>
-        </div>
-        <p class="muted nota">Pique as caixas que chegaram (cada leitura soma; uma caixa do fornecedor soma as unidades da caixa) ou escreva em «Chegou agora». Só se regista o que tiver quantidade. No fim: <b>Registar entrada</b> (ou o código #CONFIRMAR).</p>
         <div class="scroll"><table class="me-tab mr-tab" id="mr-tab"></table></div>
         <div class="mr-resumo" id="mr-resumo"></div>
+        <h3 class="rc-sub">Entradas deste pedido</h3>
+        <div class="scroll" id="mr-entradas"></div>
         <div class="rc-pe"><span class="erro" id="mr-erro"></span><span class="esp"></span>
           <button class="btn so-gestor" id="mr-reabrir" hidden>Reabrir a receção</button>
-          <button class="btn perigo so-gestor" id="mr-fechar-ped" hidden>Fechar pedido (o resto não vem)</button>
-          <button class="btn" id="mr-tudo">Chegou tudo o que falta</button>
-          <button class="btn pri" id="mr-registar">Registar entrada</button></div>
+          <button class="btn perigo so-gestor" id="mr-fechar-ped" hidden>Fechar pedido (o resto não vem)</button></div>
       </div>
     </div>
   </section>
@@ -333,7 +332,7 @@
         <span class="esp"></span><span class="muted" id="g-ped-info"></span>
       </div>
       <p class="alerta" id="g-ped-aviso" hidden></p>
-      <p class="muted nota">A mercadoria que chega regista-se no separador <b>Receção</b> (operadores e gestores); <b>Receber</b> abre lá o pedido. Picar um artigo aqui mostra os pedidos onde ele está.</p>
+      <p class="muted nota">A mercadoria que chega entra no <b>Picar</b>, com o nº do pedido no campo <b>Pedido</b>; o separador <b>Receção</b> mostra o que já chegou (<b>Ver receção</b>). Picar um artigo aqui mostra os pedidos onde ele está.</p>
       <div class="scroll" id="g-ped-tab"></div>
     </div>
 

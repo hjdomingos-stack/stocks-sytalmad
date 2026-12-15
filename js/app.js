@@ -12,19 +12,19 @@
      js/mapa.js        mapa 2D do armazém
      js/movimentos.js  ecrã Movimentos: procurar, anular, corrigir (gestor)
      js/gestao.js      Encomendas (todos) e Gestão (artigos, análises; só gestores)
-     js/rececao.js     separador Receção: dar entrada do que chegou contra o pedido de encomenda (todos)
+     js/rececao.js     separador Receção (só leitura): o que já chegou de cada pedido de encomenda (todos)
      js/inventario.js  Inventário: contagens (todos) e aprovação dos acertos (gestores)
      js/app.js         este ficheiro
 
    Estado principal deste ficheiro:
-     CTX   contexto da picagem (modo ESCOLHER/ENTRADA/SAIDA, guia, obra, subtipo)
+     CTX   contexto da picagem (modo ESCOLHER/ENTRADA/SAIDA, guia, obra, subtipo, ped = pedido das entradas)
      OPC   opções do tablet (Definições); OPC.codforn liga/desliga os códigos do fornecedor
      pend  artigo picado à espera de confirmação { art, qt, novo, cf }
            (cf = código do fornecedor com que foi picado, se foi o caso)
      ASSOC código desconhecido à espera de ser ligado a um artigo (janela m-assoc)
      vista separador visível ("picar", "mapa", "movs", ...)
    ===================================================================== */
-let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL" }, LS.get("sy_ctx", {}));
+let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL", ped: null }, LS.get("sy_ctx", {}));
 let OPC = Object.assign({ auto: true, som: true, codforn: true, rajada: 50 }, LS.get("sy_opc", {}));
 let pend = null;            // artigo a ser picado: { art, qt, novo, cf } (novo = a próxima tecla substitui a quantidade)
 let ASSOC = null;           // { txt } código lido que não existe: o operador escolhe o artigo
@@ -57,7 +57,7 @@ document.addEventListener("keydown", e => {
     clearTimeout(_tSemEnter);
     buf = []; mostrarBuf();
     if (campo){
-      if (!rajada){ if (alvo.id === "c-guia" || alvo.id === "c-obra") alvo.blur(); return; }
+      if (!rajada){ if (["c-guia", "c-obra", "c-ped"].includes(alvo.id)) alvo.blur(); return; }
       e.preventDefault();
       if (alvo.dataset.leitura !== undefined){ alvo.value = alvo.value.trim(); alvo.dispatchEvent(new Event("input", { bubbles: true })); return; }   // campo que recebe o código lido
       if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -99,7 +99,7 @@ function lido(txt){
 function escolher(a, cf){
   if ($("#m-enc").classList.contains("on")) return adicionarEnc(a);    // a pistola acrescenta à encomenda aberta
   fecharModais();
-  if (vista === "rececao") return Rec.lido(a, cf);                     // receção: abre o pedido / soma ao que chegou
+  if (vista === "rececao") return Rec.lido(a);                         // receção (só leitura): mostra o pedido desse artigo
   if (vista === "mapa") return Mapa.lido(a);
   if (vista === "gestao" && G.aba === "pedidos"){ som("bip"); $("#g-ped-busca").value = a.c; return renderGPedidos(); }   // em que pedidos está?
   if (vista === "inventario") return Inv.lido(a, cf);                  // a contar: a leitura soma ao artigo
@@ -109,10 +109,7 @@ function escolher(a, cf){
   selecionar(a, cf);
 }
 function comando(k){
-  if (vista === "rececao" && (k === "#CONFIRMAR" || k === "#CANCELAR")){   // na receção: registar / voltar à lista
-    if (!REC) return;
-    som("bip"); return k === "#CONFIRMAR" ? Rec.registar() : Rec.voltar();
-  }
+  if (vista === "rececao" && k === "#CANCELAR"){ if (REC){ som("bip"); Rec.voltar(); } return; }   // na receção: voltar à lista
   if (k === "#ENTRADA" || k === "#SAIDA"){
     if (pend && CTX.modo === "ESCOLHER") return confirmar(false, k.slice(1));   // no modo ESCOLHER o código de comando escolhe a direção
     mudarModo(k.slice(1)); som("bip"); }
@@ -136,6 +133,119 @@ function selecionar(a, cf){
   }
   som("bip"); render();
 }
+/* ---------- pedido das entradas (campo «Pedido» do Picar) ----------
+   Chega mercadoria com guia: o operador escreve no campo o nº do pedido que vem
+   na guia (basta o fim: 4 → A202612004). Enquanto estiver escolhido, cada entrada
+   de um artigo do pedido fica ligada a ele (movimentos.encomenda) e conta na Receção;
+   um artigo que não está no pedido entra como entrada normal, com nota.
+   CTX.ped = { cid, dia }: sai sozinho quando o pedido fica completo ou fechado,
+   no dia seguinte, ou com «Terminar». A guia de transporte é da entrega: limpa-se
+   ao terminar, quando o pedido fica completo e ao escolher outro pedido.
+   Encomenda feita fora da app (antes da app, por exemplo): o nº não existe aqui. A app
+   pergunta se é para o usar como referência: CTX.pedExt = { num, dia } e as entradas
+   ficam normais, com a nota «Pedido <nº> (encomenda fora da app)» (procura-se em Movimentos). Sem nº na guia: deixa-se vazio (entrada
+   normal); se o artigo picado está num pedido à espera, o cartão sugere-o. */
+let PED_ESCOLHA = null;   // o que se escreveu dá vários pedidos: { q, cids } para tocar no certo
+const SEM_PEDIDO = new Set();   // artigos em que se tocou «Não é de nenhum pedido» (não volta a sugerir até recarregar)
+function pedidoAtivo(){
+  const p = CTX.ped; if (!p) return null;
+  const e = (DB.encomendas || []).find(x => x.cid === p.cid);
+  if (e && p.dia === hoje() && recAberta(e)) return e;
+  CTX.ped = null; guardarCtx(); return null;
+}
+/* nº de uma encomenda feita fora da app, escolhido hoje como referência (ou null) */
+function pedidoExterno(){
+  const p = CTX.pedExt; if (!p) return null;
+  if (p.dia === hoje()) return p.num;
+  CTX.pedExt = null; guardarCtx(); return null;
+}
+const obsPedidoExterno = n => `Pedido ${n} (encomenda fora da app)`;
+function usarPedido(e){
+  PED_ESCOLHA = null; CTX.pedExt = null;
+  if (CTX.ped?.cid !== e.cid) CTX.refE = "";          // outro pedido = outra guia
+  CTX.ped = { cid: e.cid, dia: hoje() }; guardarCtx();
+  if (CTX.modo === "SAIDA") mudarModo("ENTRADA");
+  som("bip"); render();
+}
+function largarPedido(){ CTX.ped = null; CTX.pedExt = null; CTX.refE = ""; PED_ESCOLHA = null; guardarCtx(); $("#c-ped").value = ""; render(); }
+/* O que se escreveu no campo Pedido (Enter ou ao sair do campo) */
+async function escreveuPedido(q){
+  q = q.trim(); PED_ESCOLHA = null;
+  const atual = pedidoAtivo();
+  if ((atual && q === atual.numero) || (q && q === pedidoExterno())) return render();
+  if (!q){ CTX.ped = null; CTX.pedExt = null; guardarCtx(); return render(); }
+  const l = pedidosRececao(q, "espera");
+  if (l.length === 1) return usarPedido(l[0]);
+  CTX.ped = null; CTX.pedExt = null; guardarCtx();
+  if (l.length > 1){ PED_ESCOLHA = { q, cids: l.map(e => e.cid) }; return render(); }
+  const outro = pedidosRececao(q, "todos");
+  if (outro.length){
+    som("erro");
+    toast(outro.length === 1 ? `O pedido Nº ${outro[0].numero} já não está à espera de mercadoria (${estadoRececao(outro[0])}).`
+      : `Nenhum pedido à espera com «${q}».`, true);
+    render(); $("#c-ped").value = q; return;
+  }
+  // não existe na app: encomenda feita fora da app? usa-se o nº como referência
+  if (await pergunta(`Não há nenhum pedido «${q}» na app. Se a encomenda foi feita fora da app (por exemplo, antes de começar a usá-la), ` +
+      `pode dar entrada com este nº como referência: as entradas ficam normais, com a nota «${obsPedidoExterno(q)}».`,
+      { sim: "Usar como referência", nao: "Corrigir o nº" })){
+    if (CTX.pedExt?.num !== q) CTX.refE = "";
+    CTX.pedExt = { num: q, dia: hoje() }; guardarCtx();
+    if (CTX.modo === "SAIDA") mudarModo("ENTRADA");
+    som("bip"); return render();
+  }
+  render(); $("#c-ped").value = q; $("#c-ped").focus();
+}
+/* Barra por baixo dos campos: pedido escolhido, ou a escolha entre vários */
+function renderPedBarra(){
+  const el = $("#ped-barra"), e = CTX.modo !== "SAIDA" && pedidoAtivo();
+  const ext = CTX.modo !== "SAIDA" && !e && pedidoExterno();
+  if (document.activeElement !== $("#c-ped")) $("#c-ped").value = e ? e.numero : ext || (PED_ESCOLHA ? PED_ESCOLHA.q : "");
+  $("#w-ped").classList.toggle("on", !!e); $("#w-ped").classList.toggle("ext", !!ext);
+  if (CTX.modo !== "SAIDA" && PED_ESCOLHA){
+    const l = PED_ESCOLHA.cids.map(c => DB.encomendas.find(x => x.cid === c)).filter(Boolean);
+    el.hidden = false; el.className = "ped-barra escolha";
+    el.innerHTML = `<span>Há ${l.length} pedidos à espera com «${esc(PED_ESCOLHA.q)}». Qual é o da guia?</span>` +
+      l.map(x => `<button class="btn" data-usarped="${esc(x.cid)}"><b>${esc(x.numero)}</b> · ${esc(x.forn)}</button>`).join("");
+    return;
+  }
+  if (ext){
+    el.hidden = false; el.className = "ped-barra escolha";
+    el.innerHTML = `<span class="pb-t">A dar entrada com o pedido <b>${esc(ext)}</b> · encomenda feita fora da app</span>
+      <span class="muted">entradas normais, com o nº na nota</span><span class="esp"></span><button class="btn" id="b-ped-fim">Terminar</button>`;
+    return;
+  }
+  if (!e){ el.hidden = true; return; }
+  const comp = e.linhas.filter(l => recebidoDe(e, l.codigo) >= +l.quantidade - 1e-9).length;
+  el.hidden = false; el.className = "ped-barra";
+  el.innerHTML = `<span class="pb-t">A dar entrada para o pedido <b>Nº ${esc(e.numero)}</b> · ${esc(e.forn)}</span>
+    <span class="muted">${comp} de ${e.linhas.length} ${e.linhas.length === 1 ? "artigo completo" : "artigos completos"}</span>
+    <span class="esp"></span><button class="btn" data-rcver="${esc(e.cid)}">Ver pedido</button><button class="btn" id="b-ped-fim">Terminar</button>`;
+}
+/* Linha no cartão do artigo picado: quanto falta do pedido escolhido, ou sugestão de pedido */
+function linhaPedido(a){
+  if (CTX.modo === "SAIDA") return "";
+  const e = pedidoAtivo();
+  if (e){
+    const l = e.linhas.find(x => x.codigo === a.c);
+    if (!l) return `<div class="alerta">Não está no pedido Nº ${esc(e.numero)}: entra como entrada normal, sem ligação ao pedido.</div>`;
+    const rec = recebidoDe(e, a.c), falta = Math.max(0, +l.quantidade - rec);
+    return `<div class="alerta ok">Pedido Nº ${esc(e.numero)}: encomendado ${fmt(+l.quantidade)} · já chegou ${fmt(rec)} · ` +
+      (falta ? `falta <b>${fmt(falta)}</b>` : `<b>já chegou tudo</b> (o que entrar agora fica a mais)`) + `</div>`;
+  }
+  const ext = pedidoExterno();
+  if (ext) return `<div class="alerta">Entrada com o pedido ${esc(ext)} (encomenda fora da app): fica com o nº na nota.</div>`;
+  // sem pedido escolhido: em que pedidos à espera está este artigo? (o mais antigo primeiro: costuma chegar antes)
+  if (SEM_PEDIDO.has(a.c)) return "";
+  const env = x => x.enviado || x.data || "";
+  const ls = pedidosEnviados().filter(x => recAberta(x) && x.linhas.some(y => y.codigo === a.c)).sort((x, y) => env(x).localeCompare(env(y)));
+  if (!ls.length) return "";
+  const bt = x => { const l = x.linhas.find(y => y.codigo === a.c), falta = Math.max(0, +l.quantidade - recebidoDe(x, a.c));
+    return `<button class="btn ped-op" data-usarped="${esc(x.cid)}"><span><b>${esc(x.numero)}</b> · ${esc(x.forn)}</span><small>enviado ${dataPT(env(x).slice(0, 10))} · falta ${fmt(falta)}</small></button>`; };
+  return `<div class="alerta sug">${ls.length === 1 ? "Este artigo está num pedido à espera de mercadoria. É deste pedido?"
+    : `Este artigo está em ${ls.length} pedidos à espera de mercadoria. De qual é (nº na guia)?`}
+    <div class="ped-ops">${ls.slice(0, 4).map(bt).join("")}<button class="btn ped-op nenhum" data-semped="${esc(a.c)}"><span>Não é de nenhum pedido</span><small>entrada normal</small></button></div></div>`;
+}
 /* Regista o artigo do ecrã. Devolve true se registou. */
 function confirmar(silencioso, direcao){
   if (!pend) return false;
@@ -147,10 +257,18 @@ function confirmar(silencioso, direcao){
     som("erro"); toast(`Stock insuficiente: ${pend.art.c} tem ${fmt(stockEstimado(pend.art))}. A saída não pode ser maior do que o stock.`, true); return false;
   }
   const ent = dir === "ENTRADA", livre = CTX.modo === "ESCOLHER";
+  // entrada com um pedido escolhido: fica ligada ao pedido se o artigo está nele; senão entrada normal com nota
+  const e = ent ? pedidoAtivo() : null, noPed = e && e.linhas.some(l => l.codigo === pend.art.c), ext = ent && !e && pedidoExterno();
   const m = novoMovimento({ modo: dir, c: pend.art.c, d: pend.art.d, data: $("#c-data").value || hoje(), qt,
-    ref: ent ? CTX.refE : CTX.refS, tipo: livre ? "NORMAL" : ent ? CTX.tipoE : CTX.tipoS, obs: "" });
-  if (!silencioso){ som("ok"); toast(`✓ ${ent ? "+" : "−"}${fmt(qt)}  ${m.c}`); }
-  pend = null; render();
+    ref: ent ? CTX.refE : CTX.refS, tipo: livre ? "NORMAL" : ent ? CTX.tipoE : CTX.tipoS,
+    obs: e ? obsPedido(e.numero, !noPed) : ext ? obsPedidoExterno(ext) : "", ...(noPed ? { enc: e.numero } : {}), ...(ext ? { pext: ext } : {}) });
+  if (e && D.modo !== "supabase") lerRecebido();     // demonstração: o recebido sai das entradas do tablet
+  if (!silencioso){ som("ok"); toast(`✓ ${ent ? "+" : "−"}${fmt(qt)}  ${m.c}${e ? noPed ? ` · pedido ${e.numero}` : ` · fora do pedido ${e.numero}` : ext ? ` · pedido ${ext} (fora da app)` : ""}`); }
+  pend = null;
+  if (noPed && estadoRececao(e) === "recebido"){   // chegou tudo: o pedido sai do campo
+    CTX.ped = null; CTX.refE = ""; guardarCtx(); toast(`✓ Pedido Nº ${e.numero} completo: chegou tudo.`);
+  }
+  render();
   return true;
 }
 function teclaPad(k){
@@ -183,7 +301,8 @@ function textoLocal(a){ const e = a.loc && elemento(a.loc); return e ? e.codigo 
    --------------------------------------------------------------------- */
 function render(){
   const ent = CTX.modo === "ENTRADA", livre = CTX.modo === "ESCOLHER";
-  $("#w-guia").hidden = CTX.modo === "SAIDA"; $("#w-obra").hidden = ent; $("#c-tipo").hidden = livre;
+  $("#w-guia").hidden = $("#w-ped").hidden = CTX.modo === "SAIDA"; $("#w-obra").hidden = ent; $("#c-tipo").hidden = livre;
+  renderPedBarra();
   if (document.activeElement !== $("#c-guia")) $("#c-guia").value = CTX.refE;
   if (document.activeElement !== $("#c-obra")) $("#c-obra").value = CTX.refS;
   $("#c-tipo").innerHTML = livre ? "" : TIPOS[CTX.modo].map(t => `<button data-tipo="${t}" class="${(ent ? CTX.tipoE : CTX.tipoS) === t ? "on" : ""}">${t}</button>`).join("");
@@ -210,6 +329,7 @@ function render(){
           ${livre ? "" : `<div class="seta">→</div><div><div class="l">Fica</div><div class="n" style="color:${depois < 0 ? "var(--erro)" : "inherit"}">${fmt(depois)}</div></div>`}
           <div class="qtd"><div class="l">Quantidade${livre ? "" : ent ? " a entrar" : " a sair"}</div><div class="n">${livre ? "" : ent ? "+" : "−"}${esc(pend.qt || "0")}</div></div>
         </div>
+        ${linhaPedido(a)}
         ${livre && q > 0 && saidaExcede(a.c, q) ? `<div class="alerta">Só há ${fmt(s)} em stock: pode dar entrada, mas não saída de ${fmt(q)}.</div>` : ""}
         ${!ent && !livre && saidaExcede(a.c, q) ? `<div class="alerta erro">Stock insuficiente: só há ${fmt(s)}. A saída não pode ser maior do que o stock. Corrija a quantidade (ou falta registar uma entrada).</div>` : ""}
         ${!ent && !livre && a.m && depois < a.m && depois >= 0 ? `<div class="alerta">Fica abaixo do mínimo (${fmt(a.m)}) e passa a ENCOMENDAR.</div>` : ""}
@@ -227,7 +347,7 @@ function render(){
   const ult = MOVS.slice(-6).reverse();
   $("#ultimos").innerHTML = ult.length ? `<h3>Últimos registos neste tablet</h3>` + ult.map((m, i) => `
     <div class="linha"><span class="t ${m.modo}">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span>
-      <span class="c">${esc(m.c)}</span><span class="d">${esc(m.d)}${m.ref ? " · " + esc(m.ref) : ""}</span>
+      <span class="c">${esc(m.c)}</span><span class="d">${esc(m.d)}${m.ref ? " · " + esc(m.ref) : ""}${m.enc || m.pext ? " · pedido " + esc(m.enc || m.pext) : ""}</span>
       <span class="q">${m.modo === "ENTRADA" ? "+" : "−"}${fmt(m.qt)}</span>${iconeSinc(m) || "<span></span>"}
       ${i === 0 && podeAnular(m) ? `<button data-anular="${m.id}">Anular</button>` : "<span></span>"}</div>`).join("") : "";
   renderEstado();
@@ -355,7 +475,7 @@ const COMANDOS = [
   ["#ENTRADA", "ENTRADA", "Com um artigo picado (modo Escolher): regista-o como entrada. Sem artigo: passa ao modo Entrada, e todas as leituras seguintes são entradas."],
   ["#SAIDA", "SAÍDA", "Com um artigo picado (modo Escolher): regista-o como saída. Sem artigo: passa ao modo Saída."],
   ["#ESCOLHER", "MODO ESCOLHER", "Volta ao modo normal: pica-se o artigo e escolhe-se entrada ou saída."],
-  ["#CONFIRMAR", "CONFIRMAR", "Confirma o artigo picado (nos modos Entrada e Saída). Na Receção, regista a entrada."],
+  ["#CONFIRMAR", "CONFIRMAR", "Confirma o artigo picado (nos modos Entrada e Saída)."],
   ["#CANCELAR", "CANCELAR", "Larga o artigo picado sem registar nada. Na Receção, volta à lista dos pedidos."]];
 let eAba = "artigos";
 function mostrarEAba(a){
@@ -477,7 +597,7 @@ function aplicarPapel(){
 }
 /* Título e subtítulo de cada separador (no topo do ecrã) */
 const TITULOS = {
-  picar: ["Picar", "Pique o código de barras do artigo"], rececao: ["Receção", "Dar entrada do que chegou, contra o pedido de encomenda"], mapa: ["Mapa", "Onde está cada artigo no armazém"],
+  picar: ["Picar", "Pique o código de barras do artigo"], rececao: ["Receção", "O que já chegou de cada pedido de encomenda"], mapa: ["Mapa", "Onde está cada artigo no armazém"],
   movs: ["Movimentos", "Entradas e saídas registadas"], inventario: ["Inventário", "Contar o que está nas prateleiras e acertar o stock"], etiquetas: ["Etiquetas", "Etiquetas dos artigos e folha de comandos"],
   encomendas: ["Encomendas", "Artigos abaixo do mínimo e pedidos aos fornecedores"], gestao: ["Gestão", "Artigos, fornecedores, pedidos e análises"],
   exportar: ["Exportar", "Plano B: continuar no Excel"], config: ["Definições", "Ligação, opções do tablet e teste da pistola"] };
@@ -552,12 +672,15 @@ document.addEventListener("click", async e => {
     else if (d.gforn) abrirFornecedor(d.gforn);
     else if (d.gped) await pdfDoPedido(DB.encomendas[+d.gped]);
     else if (d.gpedver) await pdfDoPedido(DB.encomendas[+d.gpedver], true);
-    else if (d.gprec) await Rec.abrir(DB.encomendas[+d.gprec]);          // Gestão → Pedidos → Receber: abre no separador Receção
+    else if (d.gprec) await Rec.abrir(DB.encomendas[+d.gprec]);          // Gestão → Pedidos → Ver receção: abre no separador Receção
     else if (d.gpedf){ G.pedf = d.gpedf; renderGPedidos(); }
     // receção (js/rececao.js)
-    else if (d.rectudo) Rec.tudo(+d.rectudo);
+    else if (d.semped){ SEM_PEDIDO.add(d.semped); render(); }
+    else if (d.usarped){ const p = DB.encomendas.find(x => x.cid === d.usarped); if (p) usarPedido(p); }
+    else if (d.rcdar){ const p = DB.encomendas.find(x => x.cid === d.rcdar); if (p){ REC = null; await irPara("picar"); usarPedido(p); } }
+    else if (d.rcver){ const p = DB.encomendas.find(x => x.cid === d.rcver); if (p) await Rec.abrir(p); }
     else if (d.rcf){ REC_FILTRO = d.rcf; Rec.renderLista(); }
-    else if (d.rcped){ const p = DB.encomendas.find(x => x.cid === d.rcped); if (p){ const lt = REC_ESCOLHA; await Rec.abrir(p, lt && { a: lt.a, cf: lt.cf }); } }
+    else if (d.rcped){ const p = DB.encomendas.find(x => x.cid === d.rcped); if (p){ const lt = REC_ESCOLHA; await Rec.abrir(p, lt && { a: lt.a }); } }
     else if (d.rcpicar){ const a = artigoPorCodigo(d.rcpicar); Rec.aviso(""); await irPara("picar"); if (a) selecionar(a); }
     else if (d.pedok){ const p = DB.encomendas.find(x => x.cid === d.pedok);
       if (p && await pergunta(`Confirma que o pedido Nº ${p.numero} foi enviado a ${p.forn}?`, { sim: "Sim, foi enviado" })) await marcarPedidoEnviado(p); }
@@ -585,10 +708,10 @@ document.addEventListener("click", async e => {
       case "as-novo": { const txt = ASSOC.txt; fecharModais(); abrirArtigo(null, txt); break; }
       case "ma-cb-add": await acrescentarCodArtigo(); break;
       case "b-procurar": abrirProcura(); break;
-      case "mr-registar": await Rec.registar(); break;
       case "rc-voltar": await Rec.voltar(); break;
       case "rc-esc-cancelar": REC_ESCOLHA = null; Rec.renderLista(); break;
-      case "mr-tudo": Rec.tudo(); break;
+      case "rc-dar": { const p = REC.e; REC = null; await irPara("picar"); usarPedido(p); break; }
+      case "b-ped-fim": largarPedido(); break;
       case "mr-fechar-ped": await Rec.fecharPed(); break;
       case "mr-reabrir": await Rec.reabrir(); break;
       case "inv-comecar": Inv.comecar(); break;
@@ -654,6 +777,7 @@ document.addEventListener("input", e => {
   } else if (t.dataset.prop === "codigo" || t.dataset.prop === "rotulo") Mapa.prop(t.dataset.prop, t.value);
 });
 $("#c-guia").addEventListener("input", e => { CTX.refE = e.target.value; guardarCtx(); });
+$("#c-ped").addEventListener("change", e => escreveuPedido(e.target.value));      // Enter ou sair do campo
 $("#c-obra").addEventListener("input", e => { CTX.refS = e.target.value; guardarCtx(); });
 $("#m-busca").addEventListener("input", renderProcura);
 $("#as-busca").addEventListener("input", renderAssociar);
