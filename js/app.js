@@ -24,7 +24,11 @@
      ASSOC código desconhecido à espera de ser ligado a um artigo (janela m-assoc)
      vista separador visível ("picar", "mapa", "movs", ...)
    ===================================================================== */
-let CTX = Object.assign({ modo: "ESCOLHER", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL", ped: null }, LS.get("sy_ctx", {}));
+/* Modo Escolher (picar e só depois escolher Entrada ou Saída): desligado por agora. No Picar está-se
+   sempre em modo Entrada ou em modo Saída (escolhe-se em cima). Para o voltar a ter: pôr true. */
+const MODO_ESCOLHER = false;
+let CTX = Object.assign({ modo: "ENTRADA", refE: "", refS: "", tipoE: "NORMAL", tipoS: "NORMAL", ped: null }, LS.get("sy_ctx", {}));
+if (!MODO_ESCOLHER && CTX.modo === "ESCOLHER") CTX.modo = "ENTRADA";   // tablets que estavam no modo Escolher
 let OPC = Object.assign({ auto: true, som: true, codforn: true, rajada: 50 }, LS.get("sy_opc", {}));
 let pend = null;            // artigo a ser picado: { art, qt, novo, cf } (novo = a próxima tecla substitui a quantidade)
 let ASSOC = null;           // { txt } código lido que não existe: o operador escolhe o artigo
@@ -113,7 +117,9 @@ function comando(k){
   if (k === "#ENTRADA" || k === "#SAIDA"){
     if (pend && CTX.modo === "ESCOLHER") return confirmar(false, k.slice(1));   // no modo ESCOLHER o código de comando escolhe a direção
     mudarModo(k.slice(1)); som("bip"); }
-  else if (k === "#ESCOLHER"){ mudarModo("ESCOLHER"); som("bip"); }
+  else if (k === "#ESCOLHER"){
+    if (!MODO_ESCOLHER){ som("erro"); toast("O modo Escolher está desligado: pique ENTRADA ou SAÍDA.", true); return; }
+    mudarModo("ESCOLHER"); som("bip"); }
   else if (k === "#CONFIRMAR"){ if (pend) confirmar(); }
   else if (k === "#CANCELAR"){ pend = null; render(); som("bip"); }
   else { som("erro"); toast("Comando desconhecido: " + k, true); }
@@ -146,7 +152,8 @@ function selecionar(a, cf){
    ficam normais, com a nota «Pedido <nº> (encomenda fora da app)» (procura-se em Movimentos). Sem nº na guia: deixa-se vazio (entrada
    normal); se o artigo picado está num pedido à espera, o cartão sugere-o. */
 let PED_ESCOLHA = null;   // o que se escreveu dá vários pedidos: { q, cids } para tocar no certo
-const SEM_PEDIDO = new Set();   // artigos em que se tocou «Não é de nenhum pedido» (não volta a sugerir até recarregar)
+// «Não é de nenhum pedido» vale só para o artigo que está no ecrã (pend.semPed): da próxima vez que
+// for picado, os pedidos à espera voltam a aparecer (pode chegar outra caixa que seja de um deles).
 function pedidoAtivo(){
   const p = CTX.ped; if (!p) return null;
   const e = (DB.encomendas || []).find(x => x.cid === p.cid);
@@ -236,11 +243,13 @@ function linhaPedido(a){
   const ext = pedidoExterno();
   if (ext) return `<div class="alerta">Entrada com o pedido ${esc(ext)} (encomenda fora da app): fica com o nº na nota.</div>`;
   // sem pedido escolhido: em que pedidos à espera está este artigo? (o mais antigo primeiro: costuma chegar antes)
-  if (SEM_PEDIDO.has(a.c)) return "";
+  if (pend?.semPed) return "";
+  // só os pedidos em que ainda falta chegar este artigo (as entradas sem pedido não contam para nenhum)
   const env = x => x.enviado || x.data || "";
-  const ls = pedidosEnviados().filter(x => recAberta(x) && x.linhas.some(y => y.codigo === a.c)).sort((x, y) => env(x).localeCompare(env(y)));
+  const faltaDe = x => { const l = x.linhas.find(y => y.codigo === a.c); return l ? Math.max(0, +l.quantidade - recebidoDe(x, a.c)) : 0; };
+  const ls = pedidosEnviados().filter(x => recAberta(x) && faltaDe(x) > 1e-9).sort((x, y) => env(x).localeCompare(env(y)));
   if (!ls.length) return "";
-  const bt = x => { const l = x.linhas.find(y => y.codigo === a.c), falta = Math.max(0, +l.quantidade - recebidoDe(x, a.c));
+  const bt = x => { const falta = faltaDe(x);
     return `<button class="btn ped-op" data-usarped="${esc(x.cid)}"><span><b>${esc(x.numero)}</b> · ${esc(x.forn)}</span><small>enviado ${dataPT(env(x).slice(0, 10))} · falta ${fmt(falta)}</small></button>`; };
   return `<div class="alerta sug">${ls.length === 1 ? "Este artigo está num pedido à espera de mercadoria. É deste pedido?"
     : `Este artigo está em ${ls.length} pedidos à espera de mercadoria. De qual é (nº na guia)?`}
@@ -472,8 +481,10 @@ function resultadoTeste(txt){
    Etiquetas
    --------------------------------------------------------------------- */
 const COMANDOS = [
-  ["#ENTRADA", "ENTRADA", "Com um artigo picado (modo Escolher): regista-o como entrada. Sem artigo: passa ao modo Entrada, e todas as leituras seguintes são entradas."],
-  ["#SAIDA", "SAÍDA", "Com um artigo picado (modo Escolher): regista-o como saída. Sem artigo: passa ao modo Saída."],
+  ["#ENTRADA", "ENTRADA", MODO_ESCOLHER ? "Com um artigo picado (modo Escolher): regista-o como entrada. Sem artigo: passa ao modo Entrada, e todas as leituras seguintes são entradas."
+    : "Passa ao modo Entrada: todas as leituras seguintes são entradas."],
+  ["#SAIDA", "SAÍDA", MODO_ESCOLHER ? "Com um artigo picado (modo Escolher): regista-o como saída. Sem artigo: passa ao modo Saída."
+    : "Passa ao modo Saída: todas as leituras seguintes são saídas."],
   ["#ESCOLHER", "MODO ESCOLHER", "Volta ao modo normal: pica-se o artigo e escolhe-se entrada ou saída."],
   ["#CONFIRMAR", "CONFIRMAR", "Confirma o artigo picado (nos modos Entrada e Saída)."],
   ["#CANCELAR", "CANCELAR", "Larga o artigo picado sem registar nada. Na Receção, volta à lista dos pedidos."]];
@@ -494,7 +505,7 @@ const htmlEtiquetas = () => etiquetasFiltradas().map(htmlEtq).join("");
 function htmlComandos(){
   return `<div class="fc-cab"><b>SYTALMAD</b> · Códigos de comando para a pistola</div>
     <p class="fc-int">Picar um destes códigos faz o mesmo que o botão no ecrã do tablet.</p>
-    ${COMANDOS.map(([c, t, txt]) => `<div class="fc-l"><div class="fc-cb">${svgCodigo(c)}</div><div><div class="fc-t">${t}</div><p>${txt}</p></div></div>`).join("")}`;
+    ${COMANDOS.filter(([c]) => MODO_ESCOLHER || c !== "#ESCOLHER").map(([c, t, txt]) => `<div class="fc-l"><div class="fc-cb">${svgCodigo(c)}</div><div><div class="fc-t">${t}</div><p>${txt}</p></div></div>`).join("")}`;
 }
 function renderEtiquetas(){
   const forn = [...new Set(DB.artigos.map(a => a.f).filter(Boolean))].sort(), sf = $("#e-forn").value, sl = $("#e-local").value;
@@ -675,7 +686,7 @@ document.addEventListener("click", async e => {
     else if (d.gprec) await Rec.abrir(DB.encomendas[+d.gprec]);          // Gestão → Pedidos → Ver receção: abre no separador Receção
     else if (d.gpedf){ G.pedf = d.gpedf; renderGPedidos(); }
     // receção (js/rececao.js)
-    else if (d.semped){ SEM_PEDIDO.add(d.semped); render(); }
+    else if (d.semped){ if (pend) pend.semPed = true; render(); }
     else if (d.usarped){ const p = DB.encomendas.find(x => x.cid === d.usarped); if (p) usarPedido(p); }
     else if (d.rcdar){ const p = DB.encomendas.find(x => x.cid === d.rcdar); if (p){ REC = null; await irPara("picar"); usarPedido(p); } }
     else if (d.rcver){ const p = DB.encomendas.find(x => x.cid === d.rcver); if (p) await Rec.abrir(p); }
@@ -870,6 +881,7 @@ window.addEventListener("offline", () => { D.online = false; renderEstado(); });
 (async () => {
   await iniciarDados();
   $("#c-data").value = hoje();
+  $('.modo [data-modo="ESCOLHER"]').hidden = !MODO_ESCOLHER;
   mudarModo(CTX.modo);
   aplicarPapel(); contarEncomendar();
   renderConfig();
