@@ -168,7 +168,9 @@ function renderEstadoPedido(){
 }
 /* Marcar como enviado / anular (da janela, da lista "Por confirmar" ou de Gestão → Pedidos) */
 async function marcarPedidoEnviado(e){
-  await confirmarPedido(e);
+  // em caso de erro, a lista volta a desenhar-se com o pedido como está agora no servidor
+  const r = await confirmarPedido(e).catch(err => { renderPedidosVista(); throw err; });
+  if (r === "ja"){ toast(`O pedido Nº ${e.numero} já estava marcado como enviado${e.envPor ? ` (por ${e.envPor})` : ""}.`); renderPedidosVista(); return; }
   const arts = e.linhas.map(l => artigoPorCodigo(l.codigo)).filter(Boolean);
   if (arts.length) await marcarEncomendado(arts, true).catch(err => { console.warn(err); toast(err.message, true); });
   som("ok"); toast(`✓ Pedido Nº ${e.numero} a ${e.forn} registado como enviado`);
@@ -177,7 +179,7 @@ async function marcarPedidoEnviado(e){
 async function anularPedidoPerg(e){
   if (!await pergunta(`Anular o pedido Nº ${e.numero} a ${e.forn}? Faça-o só se não o enviou ao fornecedor: o pedido é apagado e não fica registado.`,
       { sim: "Anular pedido", nao: "Voltar" })) return false;
-  await anularPedido(e);
+  await anularPedido(e).catch(err => { renderPedidosVista(); throw err; });
   toast(`Pedido Nº ${e.numero} anulado`); renderPedidosVista();
   return true;
 }
