@@ -485,13 +485,15 @@ function ultimaEncomenda(codigo){
    --------------------------------------------------------------------- */
 let RECEBIDO = new Map();
 const RECEBIDO_IDS = new Map();      // nº do pedido → Set(client_id) das entradas que vieram do servidor
+let RECEBIDO_ULT = new Map();        // nº do pedido → data (AAAA-MM-DD) da última entrada (para a lista dos recebidos)
 const ERRO_SQL_REC = "Falta correr o schema.sql novo no Supabase (receção das encomendas).";
 /* Lê o que já chegou. numeros: só destes pedidos (omitido = todos os pedidos enviados) */
 async function lerRecebido(numeros){
   if (D.modo !== "supabase"){
-    RECEBIDO = new Map();
+    RECEBIDO = new Map(); RECEBIDO_ULT = new Map();
     for (const m of MOVS) if (m.enc && m.modo === "ENTRADA" && !m.anulado){
       const r = RECEBIDO.get(m.enc) || new Map(); r.set(m.c, (r.get(m.c) || 0) + m.qt); RECEBIDO.set(m.enc, r);
+      if ((m.data || "") > (RECEBIDO_ULT.get(m.enc) || "")) RECEBIDO_ULT.set(m.enc, m.data);
     }
     return RECEBIDO;
   }
@@ -499,12 +501,21 @@ async function lerRecebido(numeros){
   if (!numeros.length) return RECEBIDO;
   let rows;
   try {
-    rows = await todas(() => D.sb.from("movimentos").select("id,client_id,codigo,quantidade,encomenda")
+    rows = await todas(() => D.sb.from("movimentos").select("id,client_id,codigo,quantidade,encomenda,data")
       .in("encomenda", numeros).eq("tipo", "ENTRADA").eq("anulado", false).order("id"));
   } catch (error){ throw new Error(/encomenda/.test(error.message || "") ? ERRO_SQL_REC : error.message || String(error)); }
-  numeros.forEach(n => { RECEBIDO.set(n, new Map()); RECEBIDO_IDS.set(n, new Set()); });
-  for (const x of rows){ const r = RECEBIDO.get(x.encomenda); r.set(x.codigo, (r.get(x.codigo) || 0) + +x.quantidade); RECEBIDO_IDS.get(x.encomenda).add(x.client_id); }
+  numeros.forEach(n => { RECEBIDO.set(n, new Map()); RECEBIDO_IDS.set(n, new Set()); RECEBIDO_ULT.delete(n); });
+  for (const x of rows){
+    const r = RECEBIDO.get(x.encomenda); r.set(x.codigo, (r.get(x.codigo) || 0) + +x.quantidade); RECEBIDO_IDS.get(x.encomenda).add(x.client_id);
+    if ((x.data || "") > (RECEBIDO_ULT.get(x.encomenda) || "")) RECEBIDO_ULT.set(x.encomenda, x.data);
+  }
   return RECEBIDO;
+}
+/* Data da última entrada de um pedido (servidor + entradas deste tablet ainda não enviadas); "" se nada chegou */
+function ultimaRececao(e){
+  let d = RECEBIDO_ULT.get(e.numero) || "";
+  for (const m of MOVS) if (m.enc === e.numero && m.modo === "ENTRADA" && !m.anulado && (m.data || "") > d) d = m.data;
+  return d;
 }
 /* Quanto já chegou de um artigo de um pedido: servidor + entradas deste tablet que o servidor ainda não tinha */
 function recebidoDe(e, codigo){

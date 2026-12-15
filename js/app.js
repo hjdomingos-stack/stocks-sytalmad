@@ -487,6 +487,7 @@ async function irPara(v){
     if (LAYOUT._sujo && !await pergunta("O layout tem alterações por guardar. Sair mesmo assim? Ficam neste tablet até carregar em Guardar.", { sim: "Sair" })) return;
     Mapa.atribuir = null;
   }
+  if (v === "rececao" && vista !== "rececao") REC_FILTRO = "espera";   // ao entrar na Receção: separador «À espera»
   vista = v; document.body.dataset.vista = v;
   $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.vista === v));
   const t = TITULOS[v] || ["", ""]; $("#tit-vista").textContent = t[0]; $("#sub-vista").textContent = t[1];
@@ -555,6 +556,7 @@ document.addEventListener("click", async e => {
     else if (d.gpedf){ G.pedf = d.gpedf; renderGPedidos(); }
     // receção (js/rececao.js)
     else if (d.rectudo) Rec.tudo(+d.rectudo);
+    else if (d.rcf){ REC_FILTRO = d.rcf; Rec.renderLista(); }
     else if (d.rcped){ const p = DB.encomendas.find(x => x.cid === d.rcped); if (p){ const lt = REC_ESCOLHA; await Rec.abrir(p, lt && { a: lt.a, cf: lt.cf }); } }
     else if (d.rcpicar){ const a = artigoPorCodigo(d.rcpicar); Rec.aviso(""); await irPara("picar"); if (a) selecionar(a); }
     else if (d.pedok){ const p = DB.encomendas.find(x => x.cid === d.pedok);

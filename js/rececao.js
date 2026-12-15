@@ -9,6 +9,9 @@
       - escrever o nº do pedido que vem na guia (basta o fim: 4 → A202612004)
         ou o nome do fornecedor;
       - tocar no pedido na lista dos que estão à espera.
+      A lista tem três separadores: «À espera» (de origem: por receber ou parcial),
+      «Recebidos» (tudo recebido ou receção fechada; o mais recente primeiro) e
+      «Todos». O que se escreve no campo procura dentro do separador escolhido.
    2. Com o pedido aberto (#rc-pedido): guia de transporte, data e, para cada
       artigo, encomendado / já recebido / falta / "chegou agora". A pistola soma
       ao "chegou agora" (uma caixa do fornecedor soma as unidades da caixa);
@@ -22,6 +25,7 @@
    só aceita entradas de artigos que estão no pedido enviado.
    ===================================================================== */
 let REC = null;   // pedido aberto: { e (pedido), ult (código picado por último), linhas: [{ c, d, u, enc, rec, agora (texto), fora }] }
+let REC_FILTRO = "espera";   // separador da lista: espera (de origem) / recebidos (recebido ou fechada) / todos
 let REC_ESCOLHA = null;   // leitura à espera de se escolher o pedido: { a, cf, cids (pedidos possíveis) }
 const Rec = {};
 const ESTADO_REC = { "por receber": "est-enc", parcial: "est-ENCOMENDAR", recebido: "", fechada: "est-A-ESGOTAR" };
@@ -42,40 +46,65 @@ Rec.render = function(){
 Rec.aviso = function(txt, erro){
   const el = $("#rc-aviso"); el.hidden = !txt; el.innerHTML = txt || ""; el.classList.toggle("erro", !!erro); el.classList.toggle("ok", !!txt && !erro);
 };
-/* Procura no que se escreveu: só algarismos = nº do pedido (até 3 = a sequência do mês: 4 → A……004);
-   texto = fornecedor ou nº. Sem nada escrito: os pedidos à espera de mercadoria. */
-function pedidosRececao(q){
+/* Pedidos de cada separador da lista */
+const FILTRO_REC = {
+  espera: recAberta,
+  recebidos: e => ["recebido", "fechada"].includes(estadoRececao(e)),
+  todos: () => true,
+};
+/* Procura no que se escreveu, dentro do separador (filtro; de origem o escolhido em REC_FILTRO):
+   só algarismos = nº do pedido (até 3 = a sequência do mês: 4 → A……004); texto = fornecedor ou nº. */
+function pedidosRececao(q, filtro){
   q = q.trim();
-  if (!q) return pedidosEnviados().filter(recAberta);
+  const l = pedidosEnviados().filter(FILTRO_REC[filtro || REC_FILTRO] || recAberta);
+  if (!q) return l;
   const dig = q.replace(/\D/g, ""), so = /^[\d\s]+$/.test(q), k = chave(q);
-  return pedidosEnviados().filter(e => {
+  return l.filter(e => {
     if (so) return dig.length <= 3 ? +e.numero.slice(7) === +dig : e.numero.replace(/\D/g, "").endsWith(dig);
     return chave(e.numero).includes(k) || chave(e.forn).includes(k);
   });
 }
+/* Lista dos pedidos (ecrã #rc-inicio): separadores À espera / Recebidos / Todos, ou, depois de picar
+   um artigo que está em vários pedidos, só esses (REC_ESCOLHA) */
+const REC_MAX = 50;   // sem nada escrito, «Recebidos» e «Todos» mostram só os mais recentes
+const REC_NOMES = { espera: "À espera", recebidos: "Recebidos", todos: "Todos" };
 Rec.renderLista = function(){
-  const q = $("#rc-num").value, esc_ = REC_ESCOLHA;
+  const q = $("#rc-num").value.trim(), esc_ = REC_ESCOLHA, f = REC_FILTRO;
   let l = esc_ ? pedidosEnviados().filter(e => esc_.cids.includes(e.cid)) : pedidosRececao(q);
-  l = l.slice().sort((a, b) => (b.enviado || b.data || "").localeCompare(a.enviado || a.data || ""));
+  // ordem: nos recebidos, a última entrada mais recente primeiro; nos outros, o envio mais recente primeiro
+  const env = e => e.enviado || e.data || "", ult = e => ultimaRececao(e) || (e.recFechada || "").slice(0, 10) || env(e);
+  l = l.slice().sort((a, b) => f === "recebidos" && !esc_ ? ult(b).localeCompare(ult(a)) || env(b).localeCompare(env(a)) : env(b).localeCompare(env(a)));
+  const total = l.length, corta = !esc_ && !q && f !== "espera" && total > REC_MAX;
+  if (corta) l = l.slice(0, REC_MAX);
   const linha = e => {
-    const st = estadoRececao(e), falta = e.linhas.filter(x => recebidoDe(e, x.codigo) < +x.quantidade - 1e-9).length;
+    const st = estadoRececao(e), falta = e.linhas.filter(x => recebidoDe(e, x.codigo) < +x.quantidade - 1e-9).length, u = ultimaRececao(e);
     return `<tr class="rc-l" data-rcped="${esc(e.cid)}"><td class="cod rc-n">${esc(e.numero)}</td><td><b>${esc(e.forn)}</b></td>
-      <td>${dataPT((e.enviado || e.data || "").slice(0, 10))}${e.prazo ? `<div class="muted">prazo ${dataPT(e.prazo)}</div>` : ""}</td>
+      <td>${dataPT(env(e).slice(0, 10))}${e.prazo ? `<div class="muted">prazo ${dataPT(e.prazo)}</div>` : ""}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => x.codigo).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
-      <td>${celRececao(e)}${st === "parcial" ? `<div class="muted">faltam ${falta} ${falta === 1 ? "artigo" : "artigos"}</div>` : ""}</td>
-      <td class="ped-acoes"><button class="btn ${recAberta(e) ? "pri" : ""}">${recAberta(e) ? "Receber" : "Ver"}</button></td></tr>`;
+      <td>${celRececao(e)}${st === "parcial" ? `<div class="muted">faltam ${falta} ${falta === 1 ? "artigo" : "artigos"}</div>` : ""}${u && st !== "por receber" ? `<div class="muted">última entrada ${dataPT(u)}</div>` : ""}</td>
+      <td class="ped-acoes"><button class="btn ${recAberta(e) ? "pri" : ""}" data-rcped="${esc(e.cid)}">${recAberta(e) ? "Receber" : "Ver"}</button></td></tr>`;
   };
+  // separadores (com quantos pedidos tem cada um, já com o que se escreveu)
+  const chips = esc_ ? "" : `<div class="barra rc-filtro"><span class="grupo chips">${Object.keys(REC_NOMES).map(k =>
+    `<button class="chip ${k === f ? "on" : ""}" data-rcf="${k}">${REC_NOMES[k]} <span class="muted">${pedidosRececao(q, k).length}</span></button>`).join("")}</span></div>`;
   const tit = esc_ ? `O artigo ${esc(esc_.a.c)} está em ${l.length} pedidos à espera`
-    : q.trim() ? `Pedidos encontrados` : `À espera de mercadoria`;
+    : { espera: "À espera de mercadoria", recebidos: "Pedidos recebidos", todos: "Todos os pedidos enviados" }[f];
   const sub = esc_ ? `toque no pedido cujo número vem na guia <button class="btn" id="rc-esc-cancelar">Cancelar</button>`
-    : q.trim() ? "" : `${l.length} ${l.length === 1 ? "pedido" : "pedidos"}`;
-  $("#rc-lista").innerHTML = `<div class="forn ${esc_ ? "por-confirmar" : ""}"><div class="forn-cab"><h2>${tit}</h2><span class="muted">${sub}</span></div>
+    : `${corta ? `os ${REC_MAX} mais recentes de ` : ""}${total} ${total === 1 ? "pedido" : "pedidos"}${q ? ` com «${esc(q)}»` : ""}`;
+  // nada neste separador: dizer se há noutro
+  let vazio = q ? `Nenhum pedido ${{ espera: "à espera", recebidos: "recebido", todos: "enviado" }[f]} com esse número ou fornecedor.`
+    : { espera: "Não há pedidos à espera de mercadoria.", recebidos: "Ainda não há pedidos recebidos.", todos: "Ainda não há pedidos enviados." }[f];
+  const noTodos = f !== "todos" && q ? pedidosRececao(q, "todos").length : 0;
+  if (noTodos) vazio += ` <button class="btn" data-rcf="todos">Ver em Todos (${noTodos})</button>`;
+  $("#rc-lista").innerHTML = `${chips}<div class="forn ${esc_ ? "por-confirmar" : ""}"><div class="forn-cab"><h2>${tit}</h2><span class="muted">${sub}</span></div>
     ${l.length ? `<div class="scroll"><table><tr><th>Nº pedido</th><th>Fornecedor</th><th>Enviado</th><th>Artigos</th><th>Receção</th><th></th></tr>${l.map(linha).join("")}</table></div>`
-      : `<p class="muted inv-vazio">${q.trim() ? "Nenhum pedido enviado com esse número ou fornecedor." : "Não há pedidos à espera de mercadoria."}</p>`}</div>`;
+      : `<p class="muted inv-vazio">${vazio}</p>`}</div>`;
 };
 /* Enter no campo do nº: se só há um pedido, abre-o */
 Rec.procurar = function(){
-  const l = pedidosRececao($("#rc-num").value);
+  const q = $("#rc-num").value;
+  let l = pedidosRececao(q);
+  if (!l.length) l = pedidosRececao(q, "todos");   // o nº da guia de um pedido já recebido também abre (para ver)
   if (l.length === 1) return Rec.abrir(l[0]);
   if (!l.length){ som("erro"); toast("Nenhum pedido com esse número.", true); }
 };
