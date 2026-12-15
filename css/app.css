@@ -484,6 +484,8 @@ td.acoes .btn{min-height:38px;padding:7px 12px;margin-left:4px;box-shadow:none;b
 .rc-novo .barra{margin:0}
 .rc-novo #rc-num{min-width:300px;font-size:18px}
 tr.rc-l{cursor:pointer}
+.rc-filtro{margin:0 0 12px}
+.rc-filtro .chip .muted{font-weight:600;margin-left:2px}
 tr.rc-l:active td{background:var(--entrada-s)}
 td.rc-n{font-size:17px}
 .alerta.ok{background:var(--entrada-s);color:var(--entrada)}
