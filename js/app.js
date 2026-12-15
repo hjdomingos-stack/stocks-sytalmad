@@ -34,6 +34,11 @@ let pend = null;            // artigo a ser picado: { art, qt, novo, cf } (novo 
 let ASSOC = null;           // { txt } código lido que não existe: o operador escolhe o artigo
 let vista = "picar", copiarLista = [];
 const TIPOS = { ENTRADA: ["NORMAL", "DEVOLUÇÃO"], SAIDA: ["NORMAL", "ACERTO"] };
+/* Entrada de DEVOLUÇÃO (ex.: restos de uma obra): em vez do campo Pedido aparece o campo Obra
+   (opcional, CTX.obraD). O nº da obra fica nas observações do movimento («Devolução da obra …»),
+   que se procuram em Movimentos e saem no CSV. Uma devolução nunca fica ligada a um pedido. */
+const emDevolucao = () => CTX.modo === "ENTRADA" && CTX.tipoE === "DEVOLUÇÃO";
+const obsObraDev = o => `Devolução da obra ${o}`;
 const guardarCtx = () => LS.set("sy_ctx", CTX);
 Som.ativo = OPC.som;
 
@@ -170,7 +175,7 @@ const obsPedidoExterno = n => `Pedido ${n} (encomenda fora da app)`;
 function usarPedido(e){
   PED_ESCOLHA = null; CTX.pedExt = null;
   if (CTX.ped?.cid !== e.cid) CTX.refE = "";          // outro pedido = outra guia
-  CTX.ped = { cid: e.cid, dia: hoje() }; guardarCtx();
+  CTX.ped = { cid: e.cid, dia: hoje() }; if (CTX.tipoE === "DEVOLUÇÃO") CTX.tipoE = "NORMAL"; guardarCtx();
   if (CTX.modo === "SAIDA") mudarModo("ENTRADA");
   som("bip"); render();
 }
@@ -205,11 +210,12 @@ async function escreveuPedido(q){
 }
 /* Barra por baixo dos campos: pedido escolhido, ou a escolha entre vários */
 function renderPedBarra(){
-  const el = $("#ped-barra"), e = CTX.modo !== "SAIDA" && pedidoAtivo();
-  const ext = CTX.modo !== "SAIDA" && !e && pedidoExterno();
+  const semPed = CTX.modo === "SAIDA" || emDevolucao();   // saídas e devoluções não têm pedido
+  const el = $("#ped-barra"), e = !semPed && pedidoAtivo();
+  const ext = !semPed && !e && pedidoExterno();
   if (document.activeElement !== $("#c-ped")) $("#c-ped").value = e ? e.numero : ext || (PED_ESCOLHA ? PED_ESCOLHA.q : "");
   $("#w-ped").classList.toggle("on", !!e); $("#w-ped").classList.toggle("ext", !!ext);
-  if (CTX.modo !== "SAIDA" && PED_ESCOLHA){
+  if (!semPed && PED_ESCOLHA){
     const l = PED_ESCOLHA.cids.map(c => DB.encomendas.find(x => x.cid === c)).filter(Boolean);
     el.hidden = false; el.className = "ped-barra escolha";
     el.innerHTML = `<span>Há ${l.length} pedidos à espera com «${esc(PED_ESCOLHA.q)}». Qual é o da guia?</span>` +
@@ -231,7 +237,7 @@ function renderPedBarra(){
 }
 /* Linha no cartão do artigo picado: quanto falta do pedido escolhido, ou sugestão de pedido */
 function linhaPedido(a){
-  if (CTX.modo === "SAIDA") return "";
+  if (CTX.modo === "SAIDA" || emDevolucao()) return "";
   const e = pedidoAtivo();
   if (e){
     const l = e.linhas.find(x => x.codigo === a.c);
@@ -267,12 +273,14 @@ function confirmar(silencioso, direcao){
   }
   const ent = dir === "ENTRADA", livre = CTX.modo === "ESCOLHER";
   // entrada com um pedido escolhido: fica ligada ao pedido se o artigo está nele; senão entrada normal com nota
-  const e = ent ? pedidoAtivo() : null, noPed = e && e.linhas.some(l => l.codigo === pend.art.c), ext = ent && !e && pedidoExterno();
+  const dev = ent && !livre && CTX.tipoE === "DEVOLUÇÃO", obra = dev ? (CTX.obraD || "").trim() : "";
+  const e = ent && !dev ? pedidoAtivo() : null, noPed = e && e.linhas.some(l => l.codigo === pend.art.c), ext = ent && !dev && !e && pedidoExterno();
   const m = novoMovimento({ modo: dir, c: pend.art.c, d: pend.art.d, data: $("#c-data").value || hoje(), qt,
     ref: ent ? CTX.refE : CTX.refS, tipo: livre ? "NORMAL" : ent ? CTX.tipoE : CTX.tipoS,
-    obs: e ? obsPedido(e.numero, !noPed) : ext ? obsPedidoExterno(ext) : "", ...(noPed ? { enc: e.numero } : {}), ...(ext ? { pext: ext } : {}) });
+    obs: e ? obsPedido(e.numero, !noPed) : ext ? obsPedidoExterno(ext) : obra ? obsObraDev(obra) : "",
+    ...(noPed ? { enc: e.numero } : {}), ...(ext ? { pext: ext } : {}), ...(obra ? { obra } : {}) });
   if (e && D.modo !== "supabase") lerRecebido();     // demonstração: o recebido sai das entradas do tablet
-  if (!silencioso){ som("ok"); toast(`✓ ${ent ? "+" : "−"}${fmt(qt)}  ${m.c}${e ? noPed ? ` · pedido ${e.numero}` : ` · fora do pedido ${e.numero}` : ext ? ` · pedido ${ext} (fora da app)` : ""}`); }
+  if (!silencioso){ som("ok"); toast(`✓ ${ent ? "+" : "−"}${fmt(qt)}  ${m.c}${e ? noPed ? ` · pedido ${e.numero}` : ` · fora do pedido ${e.numero}` : ext ? ` · pedido ${ext} (fora da app)` : obra ? ` · devolução da obra ${obra}` : ""}`); }
   pend = null;
   if (noPed && estadoRececao(e) === "recebido"){   // chegou tudo: o pedido sai do campo
     CTX.ped = null; CTX.refE = ""; guardarCtx(); toast(`✓ Pedido Nº ${e.numero} completo: chegou tudo.`);
@@ -310,10 +318,12 @@ function textoLocal(a){ const e = a.loc && elemento(a.loc); return e ? e.codigo 
    --------------------------------------------------------------------- */
 function render(){
   const ent = CTX.modo === "ENTRADA", livre = CTX.modo === "ESCOLHER";
-  $("#w-guia").hidden = $("#w-ped").hidden = CTX.modo === "SAIDA"; $("#w-obra").hidden = ent; $("#c-tipo").hidden = livre;
+  const dev = emDevolucao();
+  $("#w-guia").hidden = CTX.modo === "SAIDA"; $("#w-ped").hidden = CTX.modo === "SAIDA" || dev; $("#w-obra").hidden = ent && !dev; $("#c-tipo").hidden = livre;
+  $("#w-obra span").textContent = dev ? "Obra · devolução" : "Obra · saídas";
   renderPedBarra();
   if (document.activeElement !== $("#c-guia")) $("#c-guia").value = CTX.refE;
-  if (document.activeElement !== $("#c-obra")) $("#c-obra").value = CTX.refS;
+  if (document.activeElement !== $("#c-obra")) $("#c-obra").value = dev ? CTX.obraD || "" : CTX.refS;
   $("#c-tipo").innerHTML = livre ? "" : TIPOS[CTX.modo].map(t => `<button data-tipo="${t}" class="${(ent ? CTX.tipoE : CTX.tipoS) === t ? "on" : ""}">${t}</button>`).join("");
 
   const c = $("#cartao");
@@ -356,7 +366,7 @@ function render(){
   const ult = MOVS.slice(-6).reverse();
   $("#ultimos").innerHTML = ult.length ? `<h3>Últimos registos neste tablet</h3>` + ult.map((m, i) => `
     <div class="linha"><span class="t ${m.modo}">${m.modo === "ENTRADA" ? "ENT" : "SAÍ"}</span>
-      <span class="c">${esc(m.c)}</span><span class="d">${esc(m.d)}${m.ref ? " · " + esc(m.ref) : ""}${m.enc || m.pext ? " · pedido " + esc(m.enc || m.pext) : ""}</span>
+      <span class="c">${esc(m.c)}</span><span class="d">${esc(m.d)}${m.ref ? " · " + esc(m.ref) : ""}${m.enc || m.pext ? " · pedido " + esc(m.enc || m.pext) : ""}${m.obra ? " · obra " + esc(m.obra) : ""}</span>
       <span class="q">${m.modo === "ENTRADA" ? "+" : "−"}${fmt(m.qt)}</span>${iconeSinc(m) || "<span></span>"}
       ${i === 0 && podeAnular(m) ? `<button data-anular="${m.id}">Anular</button>` : "<span></span>"}</div>`).join("") : "";
   renderEstado();
@@ -789,7 +799,7 @@ document.addEventListener("input", e => {
 });
 $("#c-guia").addEventListener("input", e => { CTX.refE = e.target.value; guardarCtx(); });
 $("#c-ped").addEventListener("change", e => escreveuPedido(e.target.value));      // Enter ou sair do campo
-$("#c-obra").addEventListener("input", e => { CTX.refS = e.target.value; guardarCtx(); });
+$("#c-obra").addEventListener("input", e => { if (emDevolucao()) CTX.obraD = e.target.value; else CTX.refS = e.target.value; guardarCtx(); });
 $("#m-busca").addEventListener("input", renderProcura);
 $("#as-busca").addEventListener("input", renderAssociar);
 $("#as-busca").addEventListener("keydown", e => { if (e.key === "Enter"){ const r = $("#as-res .res"); if (r) r.click(); } });
