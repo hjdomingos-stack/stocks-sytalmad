@@ -65,8 +65,10 @@ async function iniciarDados(){
     try {
       D.sb = supabase.createClient(D.cfg.url, D.cfg.chave, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "sy_auth" } });
       const { data } = await D.sb.auth.getSession();
-      D.sessao = data.session;
-      D.sb.auth.onAuthStateChange((_ev, s) => { D.sessao = s; });
+      D.sessao = data.session; D.uid = data.session?.user?.id || "";
+      // D.uid: id do utilizador ligado. Não se apaga quando a sessão falha por momentos
+      // (ex.: sem rede a renovar o login); para mudar de utilizador a app recarrega.
+      D.sb.auth.onAuthStateChange((_ev, s) => { D.sessao = s; if (s?.user?.id) D.uid = s.user.id; });
     } catch (e){ console.error(e); D.sb = null; }
   }
   D.modo = D.sb && D.sessao ? "supabase" : "demo";
@@ -407,8 +409,9 @@ const encDoServidor = e => ({ cid: e.client_id, numero: e.numero || "", estado: 
   recFechada: e.rececao_fechada_em || "", recPor: e.rececao_fechada_por_nome || "", recMotivo: e.rececao_motivo || "" });
 /* Pedidos antigos guardados no tablet não têm estado: eram todos enviados */
 const pedEnviado = e => (e.estado || "enviado") === "enviado";
-/* Quem pode marcar como enviado ou anular um pedido por confirmar: quem o criou ou um gestor (regra no Supabase) */
-const podeMexerPedido = e => D.gestor || D.modo !== "supabase" || !e.porId || e.porId === D.sessao?.user?.id;
+/* Quem pode marcar como enviado ou anular um pedido por confirmar: quem o criou ou um gestor (regra no Supabase).
+   Vai pelo utilizador (id do login), não pelo tablet: quem fez o pedido pode marcá-lo em qualquer equipamento. */
+const podeMexerPedido = e => D.gestor || D.modo !== "supabase" || (!!e.porId && e.porId === (D.sessao?.user?.id || D.uid));
 /* Nome de quem está ligado (para os pedidos feitos na demonstração) */
 const nomeLigado = () => D.nome || D.sessao?.user?.email || (D.gestor ? "Gestor" : "Operador");
 const ERRO_SQL_PED = "Falta correr o schema.sql novo no Supabase (pedidos por confirmar).";
@@ -418,7 +421,28 @@ function colunasPedido(email, linhas, extra){
     prazo: extra.prazo || null, referencia: extra.ref || null, observacoes: extra.obs || null, dados_pdf: extra.dpdf || null };
 }
 /* Põe no registo local (reg) o que veio do servidor, mantendo o mesmo objeto (a janela aberta aponta para ele) */
-function atualizarReg(reg, novo){ Object.assign(reg, novo); guardarLocal(); return reg; }
+/* Atualiza um pedido em memória: o objeto dado e qualquer outra cópia do mesmo pedido (mesmo client_id).
+   A lista DB.encomendas é lida de novo a cada sincronização, e a janela da encomenda (ENC.pedido) pode
+   ainda ter a cópia antiga: sem isto, um pedido marcado como enviado na janela continuava "por confirmar"
+   na lista, e carregar lá em Enviado dava erro (no servidor já estava enviado). */
+function atualizarReg(reg, novo){
+  Object.assign(reg, novo);
+  for (const e of DB.encomendas || []) if (e !== reg && reg.cid && e.cid === reg.cid) Object.assign(e, novo);
+  guardarLocal(); return reg;
+}
+/* Tira um pedido (e as suas cópias) da lista do tablet: foi anulado */
+function tirarPedidoLocal(reg){
+  DB.encomendas = (DB.encomendas || []).filter(e => e !== reg && (!reg.cid || e.cid !== reg.cid)); reg.estado = "anulado"; guardarLocal();
+}
+/* O servidor não mexeu no pedido (0 linhas): vê como ele está lá agora, põe a cópia do tablet em dia
+   e devolve-o; null = já não existe (alguém o anulou) */
+async function pedidoNoServidor(reg){
+  const { data, error } = await D.sb.from("encomendas").select("*").eq("client_id", reg.cid).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data){ tirarPedidoLocal(reg); return null; }
+  return atualizarReg(reg, encDoServidor(data));
+}
+const soQuemFez = (reg, acao) => `Só quem fez o pedido Nº ${reg.numero}${reg.por ? ` (${reg.por})` : ""} ou um gestor o pode ${acao}.`;
 /* Cria o pedido "por confirmar" e devolve-o com o número (gerado no Supabase; na demonstração, aqui).
    linhas: [{ a, qt }]   extra: { prazo, ref, obs, dpdf }
    Só conta como pedido depois de confirmarPedido(). Não marca os artigos como encomendados. */
@@ -447,16 +471,27 @@ async function alterarPedido(reg, email, linhas, extra = {}){
     criado_por_nome: reg.por, ...col }));
   const { data, error } = await D.sb.from("encomendas").update(col).eq("client_id", reg.cid).select("*");
   if (error) throw new Error(error.message);
-  if (!data.length) throw new Error(`O pedido Nº ${reg.numero} já não pode ser mudado (já foi enviado ou anulado, ou foi criado por outro utilizador).`);
+  if (!data.length){
+    const agora = await pedidoNoServidor(reg);
+    if (!agora) throw new Error(`O pedido Nº ${reg.numero} já tinha sido anulado.`);
+    if (pedEnviado(agora)) throw new Error(`O pedido Nº ${reg.numero} já foi marcado como enviado${agora.envPor ? ` (por ${agora.envPor})` : ""}: já não se pode mudar.`);
+    throw new Error(soQuemFez(agora, "mudar"));
+  }
   return atualizarReg(reg, encDoServidor(data[0]));
 }
-/* Confirma que o pedido foi enviado ao fornecedor: a partir daqui conta e fica fechado */
+/* Confirma que o pedido foi enviado ao fornecedor: a partir daqui conta e fica fechado.
+   Devolve "ja" se no servidor já estava marcado como enviado (ex.: noutro ecrã ou equipamento). */
 async function confirmarPedido(reg){
   precisaLigacao();
   if (D.modo !== "supabase") return atualizarReg(reg, { estado: "enviado", enviado: new Date().toISOString(), envPor: nomeLigado() });
   const { data, error } = await D.sb.from("encomendas").update({ estado: "enviado" }).eq("client_id", reg.cid).select("*");
   if (error) throw new Error(/column|estado/.test(error.message) ? ERRO_SQL_PED : error.message);
-  if (!data.length) throw new Error(`Não foi possível marcar o pedido Nº ${reg.numero} (só quem o criou ou um gestor; ou já foi anulado).`);
+  if (!data.length){
+    const agora = await pedidoNoServidor(reg);
+    if (!agora) throw new Error(`O pedido Nº ${reg.numero} já tinha sido anulado.`);
+    if (pedEnviado(agora)) return "ja";
+    throw new Error(soQuemFez(agora, "marcar como enviado"));
+  }
   return atualizarReg(reg, encDoServidor(data[0]));
 }
 /* Anula um pedido que não chegou a ser enviado: é apagado (não fica registado) */
@@ -465,9 +500,14 @@ async function anularPedido(reg){
   if (D.modo === "supabase"){
     const { data, error } = await D.sb.from("encomendas").delete().eq("client_id", reg.cid).eq("estado", "pendente").select("client_id");
     if (error) throw new Error(error.message);
-    if (!data.length) throw new Error(`Não foi possível anular o pedido Nº ${reg.numero} (já foi enviado, ou foi criado por outro utilizador).`);
+    if (!data.length){
+      const agora = await pedidoNoServidor(reg);
+      if (!agora) return;   // já alguém o tinha anulado: fica tirado da lista
+      if (pedEnviado(agora)) throw new Error(`O pedido Nº ${reg.numero} já foi marcado como enviado${agora.envPor ? ` (por ${agora.envPor})` : ""}: já não se pode anular.`);
+      throw new Error(soQuemFez(agora, "anular"));
+    }
   }
-  DB.encomendas = (DB.encomendas || []).filter(e => e !== reg && (!reg.cid || e.cid !== reg.cid)); reg.estado = "anulado"; guardarLocal();
+  tirarPedidoLocal(reg);
 }
 function ultimaEncomenda(codigo){
   for (const e of DB.encomendas || []){ if (!pedEnviado(e)) continue; const l = e.linhas.find(x => x.codigo === codigo); if (l) return { data: e.data, qt: l.quantidade, numero: e.numero }; }
