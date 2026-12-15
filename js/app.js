@@ -297,8 +297,10 @@ function teclaPad(k){
   render();
 }
 function somar(n){ if (!pend) return; pend.qt = qtTxt((pend.novo && pend.qt === "1" ? 0 : num(pend.qt || 0)) + n); pend.novo = true; render(); }
+/* Muda o modo (Entrada/Saída). O tipo volta sempre a NORMAL: DEVOLUÇÃO e ACERTO escolhem-se de propósito,
+   cada vez (também ao abrir a app e ao voltar ao Picar de outro separador, ver irPara). */
 function mudarModo(m){
-  CTX.modo = m; document.body.dataset.modo = m; guardarCtx();
+  CTX.modo = m; CTX.tipoE = CTX.tipoS = "NORMAL"; document.body.dataset.modo = m; guardarCtx();
   $$(".modo button").forEach(b => b.classList.toggle("on", b.dataset.modo === m));
   render();
 }
@@ -629,6 +631,7 @@ async function irPara(v){
     Mapa.atribuir = null;
   }
   if (v === "rececao" && vista !== "rececao") REC_FILTRO = "espera";   // ao entrar na Receção: separador «À espera»
+  if (v === "picar" && vista !== "picar"){ CTX.tipoE = CTX.tipoS = "NORMAL"; guardarCtx(); }   // ao voltar ao Picar: tipo NORMAL
   vista = v; document.body.dataset.vista = v;
   $$("nav button").forEach(b => b.classList.toggle("on", b.dataset.vista === v));
   const t = TITULOS[v] || ["", ""]; $("#tit-vista").textContent = t[0]; $("#sub-vista").textContent = t[1];
