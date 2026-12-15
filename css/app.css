@@ -593,3 +593,20 @@ td.dif-menos{color:var(--erro)}
 .inv-existe{margin-bottom:16px}
 #inv-atual .inv-sis{margin-left:14px;background:var(--cinza)}
 #inv-atual .inv-sis .n{color:var(--ink2)}
+/* Picar: campo «Pedido» e barra do pedido escolhido (as entradas ficam ligadas a ele; app.js, pedidoAtivo) */
+.campo#w-ped{flex:0 1 220px}
+.campo#w-ped.on{box-shadow:0 0 0 2px var(--entrada) inset,var(--sombra)}
+.campo#w-ped.on input{color:var(--entrada)}
+.ped-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-4px 0 14px;padding:10px 14px;border-radius:12px;background:var(--entrada-s);color:var(--entrada);font-weight:600}
+.ped-barra .pb-t{font-size:16px}
+.ped-barra .muted{color:var(--ink2);font-weight:500}
+.ped-barra.escolha{background:var(--amarelo-s);color:var(--amarelo-t)}
+.alerta.sug{background:var(--azul-s,#e7eefc);color:var(--ink)}
+.alerta.sug .btn{margin:6px 8px 0 0}
+.rc-sub{margin:22px 0 8px;font-size:16px}
+.ped-acoes .btn+.btn{margin-left:6px}
+.ped-ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:8px}
+.alerta.sug .ped-op{margin:0;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:52px;padding:8px 12px;white-space:normal}
+.ped-op small{font-weight:500;color:var(--ink3);font-size:12.5px}
+.ped-op.nenhum{background:transparent;box-shadow:none;border:1px dashed var(--linha)}
+.campo#w-ped.ext{box-shadow:0 0 0 2px var(--amarelo) inset,var(--sombra)}

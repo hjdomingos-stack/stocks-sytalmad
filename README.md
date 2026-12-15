@@ -26,8 +26,8 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 
 | Separador | Para quê | Quem |
 |---|---|---|
-| **Picar** | Picar artigos e registar entradas/saídas | todos |
-| **Receção** | Dar entrada do que chegou contra o pedido de encomenda (faltas e a mais) | todos (fechar um pedido: gestor) |
+| **Picar** | Picar artigos e registar entradas/saídas (as entradas com o nº do pedido ficam ligadas a ele) | todos |
+| **Receção** | Só leitura: o que já chegou de cada pedido de encomenda (faltas e a mais) | todos (fechar um pedido: gestor) |
 | **Mapa** | Planta 2D do armazém; onde está cada artigo; atribuir localizações; desenhar o layout | todos (atribuir e desenhar: gestor) |
 | **Movimentos** | Procurar entradas e saídas; anular; corrigir | todos (corrigir: gestor) |
 | **Inventário** | Ver o que existe em cada estante (com o stock); contar uma estante (ou artigos à escolha) e acertar o stock | todos contam (aprovar os acertos: gestor) |
@@ -73,16 +73,20 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 - *Artigos*: criar, editar, desativar. Picar com a pistola um código desconhecido abre um artigo novo com esse código. O código não se muda (o histórico está ligado a ele).
 - *Fornecedores*: todos os fornecedores dos artigos (e os criados aqui), com email, Cc, NIF, telefone e morada. Estes dados aparecem já preenchidos no email e no PDF das encomendas. Os que não têm email ou morada aparecem como "por preencher".
 - *Pedidos*: os pedidos de encomenda (nº, estado *Enviado + data* ou *por confirmar*, fornecedor, artigos, prazo), com pesquisa e os botões **Ver** (pré-visualizar) e **PDF** (descarregar de novo). O PDF volta a sair com os dados do fornecedor e a morada de entrega guardados com o pedido (como foram enviados), mesmo que a ficha do fornecedor mude depois.
-- O filtro *Por receber* mostra os pedidos à espera de mercadoria, com o estado da receção; **Receber** abre o pedido no separador Receção.
+- O filtro *Por receber* mostra os pedidos à espera de mercadoria, com o estado da receção; **Ver receção** abre o pedido no separador Receção.
 
-**Receção** (todos). Quando chega mercadoria de um pedido de encomenda:
-- **Escolher o pedido**: picar logo uma caixa do que chegou (a app procura os pedidos à espera que têm esse artigo; se só há um, abre-o e a leitura já conta; se há vários, mostra-os para tocar no que vem na guia); ou escrever o nº do pedido que vem na guia (basta o fim: **4** para A202612004) ou o fornecedor; ou tocar no pedido na lista (ou no botão **Receber**).
-- A lista tem três separadores: **À espera** (o que aparece ao entrar: por receber ou parcial), **Recebidos** (tudo recebido ou fechados, com a data da última entrada; o mais recente primeiro) e **Todos**. O que se escreve procura dentro do separador escolhido; se o pedido está noutro, aparece **Ver em Todos** (e Enter abre-o na mesma).
-- **Guia de transporte** (escreve-se, ou pica-se se tiver código de barras) e a data; para cada artigo vê-se *encomendado*, *já recebido* e *falta*.
-- **Picar o que chegou**: cada leitura soma 1 (uma caixa com código do fornecedor soma as unidades da caixa); também se escreve a quantidade ou se toca em **Tudo**. Um artigo que não está no pedido: a app pergunta se é para dar entrada na mesma (fica uma entrada normal, com a guia, sem ligação ao pedido).
-- O resumo mostra o que fica completo, o que fica **com falta** e o que vem **a mais**; **Registar entrada** (ou o código `#CONFIRMAR`) cria as entradas com a guia e o nº do pedido. Funciona sem rede, como o Picar (as entradas ficam na fila do tablet).
-- O pedido fica *por receber* → *parcial* → *recebido*. Pode receber-se em várias vezes (várias guias). Se o resto não vem, um **gestor** fecha o pedido (com motivo; fica quem e quando) e pode reabri-lo.
-- As entradas normais do Picar continuam a funcionar como antes e não ficam ligadas a pedidos.
+**Entradas de um pedido** (Picar, todos). Quando chega mercadoria com guia:
+- No **Picar** (modo Entrada ou Escolher), escreve-se no campo **Pedido** o nº que vem na guia (basta o fim: **4** para A202612004; o nome do fornecedor também serve). Aparece a barra verde «A dar entrada para o pedido Nº …» e, a partir daí, pica-se como sempre: cada entrada de um artigo do pedido fica ligada a ele. O cartão do artigo mostra o encomendado, o que já chegou e o que falta.
+- Um artigo que não está no pedido entra como entrada normal, com a nota «Chegou com o pedido … (fora do pedido)».
+- O pedido sai do campo quando chega tudo, com **Terminar**, ou no dia seguinte (a guia de transporte limpa-se com ele).
+- **Sem nº na guia**: deixa-se o campo vazio. Se o artigo picado está em pedidos à espera, o cartão mostra-os (o mais antigo primeiro, com o que falta) para tocar no certo, ou **Não é de nenhum pedido** (entrada normal).
+- **Encomenda feita fora da app** (por exemplo, antes de se começar a usar a app): o nº não existe aqui, e a app pergunta se é para o usar como referência. As entradas ficam normais, com a nota «Pedido … (encomenda fora da app)», e encontram-se em Movimentos pelo nº.
+- Funciona sem rede, como qualquer entrada (fica na fila do tablet).
+
+**Receção** (todos, só leitura). O que já chegou de cada pedido:
+- Três separadores: **À espera** (o que aparece ao entrar: por receber ou parcial), **Recebidos** (tudo recebido ou fechados, com a data da última entrada; o mais recente primeiro) e **Todos**. Procura-se pelo nº (ou o fim) ou pelo fornecedor; picar um artigo mostra o pedido à espera que o tem.
+- Num pedido: encomendado, recebido e falta de cada artigo, e as entradas ligadas a ele (data, quantidade, guia), mais as que chegaram com ele mas não estão no pedido. **Dar entrada no Picar** abre o Picar com esse pedido escolhido.
+- O pedido fica *por receber* → *parcial* → *recebido*. Pode receber-se em várias vezes (várias guias). Uma entrada anulada em Movimentos deixa de contar. Se o resto não vem, um **gestor** fecha o pedido (com motivo; fica quem e quando) e pode reabri-lo.
 - Os números dos pedidos são dados pela base de dados (trigger `encomendas_numero`): A + ano + mês + sequência do mês. Um cadeado garante que dois tablets ao mesmo tempo nunca recebem o mesmo número, e a coluna `numero` é única (a base de dados recusa repetidos). Um pedido por confirmar que é anulado é apagado; se era o último, o número volta a ser usado no pedido seguinte.
 - *Análises*: como a folha PAINEL: valor em stock, abaixo do mínimo, negativos, parados, devoluções/acertos a 90 dias, valor por fornecedor, mais usados, movimentos com código inexistente.
 
@@ -102,7 +106,7 @@ App web para gerir o stock do armazém a partir de um **tablet com uma pistola Z
 | Exportar (plano B) | | ✓ |
 | Dados do fornecedor (NIF, morada…) nos pedidos | ✓ (na encomenda) | ✓ (e em Gestão → Fornecedores) |
 | Morada de entrega ("Entregar em") dos pedidos | | ✓ |
-| Receção contra a encomenda (dar entrada do que chegou) | ✓ | ✓ |
+| Dar entrada de um pedido (Picar, campo Pedido) e ver a Receção | ✓ | ✓ |
 | Fechar / reabrir a receção de um pedido | | ✓ |
 | Ligar um código do fornecedor a um artigo | ✓ | ✓ |
 | Desligar / mudar esse código | quem o ligou | ✓ |
@@ -214,7 +218,7 @@ O repositório é **público**, por isso nunca se põem lá dados da fábrica: o
 | Saber onde está um artigo | Mapa → picar o artigo (a estante pisca) |
 | Pôr artigos numa estante | gestor: Mapa → tocar na estante → *Atribuir artigos* → picar |
 | Encomendar | Encomendas → procurar ou **Encomendar** → quantidades → **Enviar por email (Outlook)** (PDF com nº de pedido) |
-| Receber uma encomenda | Receção → picar uma caixa (ou escrever o fim do nº do pedido) → guia → picar → **Registar entrada** |
+| Receber uma encomenda | Picar → modo Entrada → campo **Pedido**: o fim do nº que vem na guia → guia → picar as caixas (a Receção mostra o que falta) |
 | Imprimir etiquetas | Etiquetas → filtrar → Imprimir |
 | Contar uma estante | Inventário → escolher a estante → **Começar a contar** → picar cada artigo (teclado: total contado) → **Terminar e enviar** |
 | Acertar o stock depois de uma contagem | gestor: Inventário → **Rever e aprovar** → escolher as diferenças a acertar → **Aprovar** (ou **Rejeitar** com motivo) |

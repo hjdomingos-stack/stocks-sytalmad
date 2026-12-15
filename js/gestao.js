@@ -8,7 +8,7 @@
    - Gestão → Artigos: criar / editar / desativar artigos (formulário m-artigo).
    - Gestão → Fornecedores: email, NIF, morada, telefone (pré-preenchem o email e o PDF).
    - Gestão → Pedidos: pedidos enviados e por confirmar (nº, fornecedor, artigos); voltar a gerar o PDF;
-     estado da receção de cada pedido (Receber abre-o no separador Receção, js/rececao.js).
+     estado da receção de cada pedido («Ver receção» abre-o no separador Receção, js/rececao.js).
    - Gestão → Análises: indicadores como a folha PAINEL do Excel.
    Os valores em € (a.v) só chegam aos gestores: no Supabase a tabela
    artigos_custos só é legível por gestores, por isso para operadores vem 0.
@@ -428,7 +428,7 @@ function renderGPedidos(){
       <td>${esc(e.forn)}${e.email ? `<div class="muted">${esc(e.email)}</div>` : ""}</td>
       <td>${e.linhas.length} · <span class="muted">${esc(e.linhas.slice(0, 3).map(x => `${x.codigo} (${fmt(x.quantidade)})`).join(", "))}${e.linhas.length > 3 ? "…" : ""}</span></td>
       <td>${dataPT(e.prazo)}</td>
-      <td class="ped-rec">${celRececao(e)}${estadoRececao(e) ? `<button class="btn ${recAberta(e) ? "pri" : ""}" data-gprec="${i}">${recAberta(e) ? "Receber" : "Ver receção"}</button>` : ""}</td>
+      <td class="ped-rec">${celRececao(e)}${estadoRececao(e) ? `<button class="btn" data-gprec="${i}">Ver receção</button>` : ""}</td>
       <td class="ped-acoes">${e.numero ? botoesPedido(e, i) : ""}</td></tr>`).join("")}</table>`;
 }
 /* Volta a gerar o PDF de um pedido já criado. Usa os dados do fornecedor e a morada de entrega

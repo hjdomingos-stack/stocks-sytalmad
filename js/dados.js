@@ -475,9 +475,11 @@ function ultimaEncomenda(codigo){
 }
 
 /* ---------------------------------------------------------------------
-   Receção contra a encomenda (separador Receção, todos; ecrã em js/rececao.js)
-   As entradas registadas na receção ficam ligadas ao pedido (movimentos.encomenda)
-   e vão pela fila do tablet, como as do Picar (funcionam sem rede).
+   Receção contra a encomenda (separador Receção só de leitura; ecrã em js/rececao.js)
+   As entradas dão-se no Picar com um pedido escolhido no campo «Pedido» (pedidoAtivo()
+   em app.js): as dos artigos do pedido ficam ligadas a ele (movimentos.encomenda) e
+   vão pela fila do tablet como as outras (funcionam sem rede). Um artigo que não está
+   no pedido entra como entrada normal, com a nota «Chegou com o pedido … (fora do pedido)».
    RECEBIDO: nº do pedido → Map(código → quantidade já recebida), lido das entradas
    ligadas ao pedido no servidor. A isso somam-se as entradas deste tablet que o
    servidor ainda não tinha quando se leu (comparadas pelo client_id, para nunca
@@ -532,13 +534,26 @@ function estadoRececao(e){
   const n = e.linhas.filter(l => recebidoDe(e, l.codigo) >= +l.quantidade - 1e-9).length;
   return n === e.linhas.length ? "recebido" : e.linhas.some(l => recebidoDe(e, l.codigo) > 0) ? "parcial" : "por receber";
 }
-/* Regista as entradas da receção (operadores e gestores). Vão pela fila do tablet, como no Picar.
-   linhas: [{ c, d, qt, fora }]  fora = artigo que não está no pedido: entrada normal, sem ligação ao pedido
-   guia: guia de transporte  data: AAAA-MM-DD */
-function registarRececao(e, linhas, guia, data){
-  for (const l of linhas) novoMovimento({ modo: "ENTRADA", c: l.c, d: l.d, data, qt: l.qt, ref: guia || "", tipo: "NORMAL",
-    obs: l.fora ? `Chegou com o pedido ${e.numero} (fora do pedido)` : `Receção do pedido ${e.numero}`, ...(l.fora ? {} : { enc: e.numero }) });
-  if (D.modo !== "supabase") return lerRecebido();
+/* Observação das entradas do Picar feitas com um pedido escolhido */
+const obsPedido = (numero, fora) => fora ? `Chegou com o pedido ${numero} (fora do pedido)` : `Receção do pedido ${numero}`;
+/* Entradas de um pedido, para a Receção: as ligadas a ele e as que chegaram com ele mas não estão no pedido
+   (pela observação). Mais as deste tablet ainda por enviar. → [{ id, data, c, d, qt, ref, fora, local }] */
+async function entradasDoPedido(e){
+  const fora = obsPedido(e.numero, true), nome = c => artigoPorCodigo(c)?.d || "";
+  const doTablet = m => m.modo === "ENTRADA" && !m.anulado && (m.enc === e.numero || m.obs === fora);
+  const conv = (m, local) => ({ id: m.id, data: m.data, c: m.c, d: m.d || nome(m.c), qt: m.qt, ref: m.ref || "", fora: m.enc !== e.numero, local });
+  let l = [];
+  if (D.modo === "supabase"){
+    const col = "client_id,codigo,data,quantidade,referencia,observacoes,encomenda";
+    const [a, b] = await Promise.all([
+      D.sb.from("movimentos").select(col).eq("encomenda", e.numero).eq("tipo", "ENTRADA").eq("anulado", false).order("id"),
+      D.sb.from("movimentos").select(col).eq("observacoes", fora).eq("tipo", "ENTRADA").eq("anulado", false).order("id")]);
+    if (a.error || b.error) throw new Error((a.error || b.error).message);
+    l = [...a.data, ...b.data].map(r => conv({ id: r.client_id, modo: "ENTRADA", c: r.codigo, data: r.data, qt: +r.quantidade, ref: r.referencia, enc: r.encomenda }, false));
+    const ids = new Set(l.map(x => x.id));
+    for (const m of MOVS) if (doTablet(m) && !ids.has(m.id)) l.push(conv(m, true));
+  } else for (const m of MOVS) if (doTablet(m)) l.push(conv(m, false));
+  return l.sort((x, y) => (y.data || "").localeCompare(x.data || ""));
 }
 /* Fecha a receção de um pedido (o resto já não vem) ou reabre-a (reabrir = true). Só gestores. */
 async function fecharRececao(e, motivo, reabrir = false){
