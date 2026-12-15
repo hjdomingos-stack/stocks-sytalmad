@@ -20,6 +20,10 @@
       na mesma (fica entrada normal, com a guia, sem ligação ao pedido).
    3. "Registar entrada" (ou #CONFIRMAR na pistola): as entradas vão pela fila
       do tablet, como as do Picar (registarRececao em dados.js), ligadas ao pedido.
+      Se ainda falta mercadoria, o pedido fica aberto (mesma guia) para continuar a picar;
+      só volta à lista quando fica completo (ou com «Outro pedido»).
+   No Picar, dar entrada de um artigo de um pedido à espera pergunta se é para vir para aqui
+   (avisoRececao em app.js), para a mesma mercadoria não entrar duas vezes.
    Fechar a receção de um pedido (o resto já não vem) e reabri-la: só gestores
    (função fechar_rececao no Supabase). O trigger movimentos_encomenda_valida
    só aceita entradas de artigos que estão no pedido enviado.
@@ -114,7 +118,7 @@ Rec.abrir = async function(e, leitura){
   if (vista !== "rececao") await irPara("rececao");
   REC_ESCOLHA = null; Rec.aviso("");
   REC = { e, ult: null, linhas: e.linhas.map(l => ({ c: l.codigo, d: l.descricao, u: l.unidade || "", enc: +l.quantidade, rec: 0, agora: "" })) };
-  $("#mr-guia").value = ""; $("#mr-data").value = hoje(); $("#mr-erro").textContent = "";
+  $("#mr-guia").value = ""; $("#mr-data").value = hoje(); $("#mr-erro").textContent = ""; $("#mr-ok").hidden = true;
   Rec.recalcular(); Rec.render(); window.scrollTo(0, 0);
   if (leitura) Rec.lido(leitura.a, leitura.cf);
   try { await lerRecebido([e.numero]); } catch (err){ console.warn(err); }   // sem rede: fica o que se sabia
@@ -223,11 +227,15 @@ Rec.registar = async function(){
   som("ok");
   REC.linhas = REC.linhas.filter(l => !l.fora); REC.linhas.forEach(l => { l.agora = ""; }); Rec.recalcular();
   const faltam = REC.linhas.filter(l => faltaDe(l) > 0);
-  REC = null; $("#rc-num").value = "";
-  Rec.aviso(`✓ Entrada registada: ${ls.length} ${ls.length === 1 ? "artigo" : "artigos"} do pedido Nº ${esc(e.numero)}${guia ? `, guia ${esc(guia)}` : ""}. ` +
+  const msg = `✓ Entrada registada: ${ls.length} ${ls.length === 1 ? "artigo" : "artigos"} do pedido Nº ${esc(e.numero)}${guia ? `, guia ${esc(guia)}` : ""}. ` +
     (faltam.length ? `Ficam a faltar ${faltam.length} ${faltam.length === 1 ? "artigo" : "artigos"} (${esc(faltam.slice(0, 4).map(l => `${l.c}: ${fmt(faltaDe(l))}`).join(", "))}${faltam.length > 4 ? "…" : ""}): o pedido continua à espera.`
-      : "O pedido ficou completo."));
-  Rec.render(); contarEncomendar();
+      : "O pedido ficou completo.");
+  if (faltam.length){
+    // ainda falta mercadoria: o pedido fica aberto (com a mesma guia) para se continuar a picar sem voltar a procurá-lo
+    $("#mr-ok").innerHTML = msg + " Pode continuar a picar o que chegou deste pedido, ou tocar em «Outro pedido».";
+    $("#mr-ok").hidden = false; Rec.renderPedido();
+  } else { REC = null; $("#rc-num").value = ""; Rec.aviso(msg); Rec.render(); }
+  contarEncomendar();
   if (faltam.length && D.gestor && !await pergunta(`Ficam a faltar ${faltam.length} ${faltam.length === 1 ? "artigo" : "artigos"} do pedido Nº ${e.numero}. O fornecedor ainda os vai enviar?`,
       { sim: "Sim, fica em aberto", nao: "Não, fechar o pedido" })) await Rec.fecharPed(e);
 };

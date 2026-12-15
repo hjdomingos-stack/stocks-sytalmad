@@ -57,9 +57,12 @@ document.addEventListener("keydown", e => {
     clearTimeout(_tSemEnter);
     buf = []; mostrarBuf();
     if (campo){
-      if (!rajada){ if (alvo.id === "c-guia" || alvo.id === "c-obra") alvo.blur(); return; }
+      if (!rajada){ if (["c-guia", "c-obra", "mr-guia"].includes(alvo.id)) alvo.blur(); return; }
       e.preventDefault();
-      if (alvo.dataset.leitura !== undefined){ alvo.value = alvo.value.trim(); alvo.dispatchEvent(new Event("input", { bubbles: true })); return; }   // campo que recebe o código lido
+      if (alvo.dataset.leitura !== undefined){   // campo que recebe o código lido
+        alvo.value = alvo.value.trim(); alvo.dispatchEvent(new Event("input", { bubbles: true }));
+        if (alvo.id === "mr-guia") alvo.blur();   // guia da receção: a leitura seguinte já é um artigo
+        return; }
       if (alvo.value.endsWith(txt)){ alvo.value = alvo.value.slice(0, -txt.length); alvo.dispatchEvent(new Event("input", { bubbles: true })); }
       alvo.blur();
     } else e.preventDefault();
@@ -114,7 +117,7 @@ function comando(k){
     som("bip"); return k === "#CONFIRMAR" ? Rec.registar() : Rec.voltar();
   }
   if (k === "#ENTRADA" || k === "#SAIDA"){
-    if (pend && CTX.modo === "ESCOLHER") return confirmar(false, k.slice(1));   // no modo ESCOLHER o código de comando escolhe a direção
+    if (pend && CTX.modo === "ESCOLHER") return k === "#ENTRADA" ? confirmarEntrada() : confirmar(false, "SAIDA");   // no modo ESCOLHER o código de comando escolhe a direção
     mudarModo(k.slice(1)); som("bip"); }
   else if (k === "#ESCOLHER"){ mudarModo("ESCOLHER"); som("bip"); }
   else if (k === "#CONFIRMAR"){ if (pend) confirmar(); }
@@ -125,16 +128,51 @@ function comando(k){
 /* ---------------------------------------------------------------------
    Picagem
    --------------------------------------------------------------------- */
-function selecionar(a, cf){
+async function selecionar(a, cf){
   const un = cf ? cf.un : 1;            // caixa do fornecedor: soma as unidades da caixa
   if (pend && pend.art === a){ pend.qt = qtTxt(num(pend.qt || 0) + un); pend.novo = true; if (cf) pend.cf = cf; }
   else {
     if (pend && CTX.modo === "ESCOLHER"){ som("erro"); toast(`Primeiro escolha ENTRADA ou SAÍDA para ${pend.art.c}`, true); return; }
     // modo fixo: picar outro artigo regista o anterior; se não der (ex.: stock insuficiente), fica o anterior no ecrã
     if (pend && OPC.auto && num(pend.qt) > 0 && !confirmar(true)) return;
+    // modo Entrada: o artigo está num pedido à espera? Pergunta se é para dar entrada pela Receção
+    if (CTX.modo === "ENTRADA" && await avisoRececao(a, cf)) return;
     pend = { art: a, qt: qtTxt(un), novo: true, cf };
   }
   som("bip"); render();
+}
+/* ---------- aviso: entrada no Picar de um artigo que está num pedido à espera ----------
+   As entradas da Receção já contam no stock. Se o operador desse entrada no Picar e depois
+   registasse a mesma mercadoria na Receção, o stock ficava a dobrar. Por isso, ao dar entrada
+   no Picar de um artigo que está num pedido enviado à espera de mercadoria, a app pergunta:
+   «Ir para a Receção» abre o pedido com esta leitura já contada (e as leituras seguintes
+   continuam nesse pedido); «Entrada normal» segue como sempre e não volta a perguntar por
+   esse artigo até a app ser recarregada. Devolve true se foi para a Receção. */
+const REC_AVISO_NAO = new Set();
+async function avisoRececao(a, cf){
+  if (REC_AVISO_NAO.has(a.c)) return false;
+  if (D.modo !== "supabase") await lerRecebido();   // demonstração: o recebido sai das entradas locais
+  const l = pedidosEnviados().filter(e => recAberta(e) && e.linhas.some(x => x.codigo === a.c));
+  if (!l.length) return false;
+  som("bip");
+  const onde = l.length === 1 ? `no pedido Nº ${l[0].numero} (${l[0].forn})` : `em ${l.length} pedidos (${l.map(e => e.numero).join(", ")})`;
+  if (!await pergunta(`${a.c} (${a.d}) está ${onde}, à espera de mercadoria. Se chegou com o pedido, dê entrada pela Receção: ` +
+      `fica ligada ao pedido e não conta duas vezes no stock.`, { sim: "Ir para a Receção", nao: "Entrada normal" })){
+    REC_AVISO_NAO.add(a.c); return false;
+  }
+  pend = null; render();
+  await irPara("rececao");
+  // já há um pedido aberto na Receção com este artigo: soma lá; senão procura o pedido (ou mostra a escolha)
+  if (REC && !REC.linhas.some(x => x.c === a.c && !x.fora)) await Rec.voltar();
+  if (REC) await Rec.lido(a, cf); else Rec.lidoSemPedido(a, cf);
+  return true;
+}
+/* Modo Escolher: tocou em Entrada (ou #ENTRADA) com um artigo de um pedido à espera */
+async function confirmarEntrada(){
+  if (!pend) return;
+  const p = pend, qt = num(p.qt);
+  if (qt > 0 && await avisoRececao(p.art, { ...(p.cf || {}), un: qt })) return;
+  if (pend === p) confirmar(false, "ENTRADA");
 }
 /* Regista o artigo do ecrã. Devolve true se registou. */
 function confirmar(silencioso, direcao){
@@ -572,7 +610,7 @@ document.addEventListener("click", async e => {
     else if (d.rmcod){ if (await pergunta(`Desligar o código ${d.rmcod}? Na próxima leitura a app volta a perguntar a que artigo corresponde.`, { sim: "Desligar" })){ await desligarCodigo(d.rmcod); renderCodsArtigo(); } }
     else switch (b.id){
       case "b-ok": confirmar(); break;
-      case "b-ent": confirmar(false, "ENTRADA"); break;
+      case "b-ent": await confirmarEntrada(); break;
       case "b-sai": confirmar(false, "SAIDA"); break;
       case "b-cancelar": pend = null; render(); break;
       case "b-atualizar": await atualizarApp(); break;

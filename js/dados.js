@@ -205,6 +205,8 @@ async function carregarServidor(){
   COD_PEND.forEach(aplicarCodigo);        // o que ainda não foi enviado continua a valer neste tablet
   if (!LAYOUT._sujo) LAYOUT = { armazem: def("armazem") || { largura: 40, profundidade: 25 }, elementos };
   guardarLocal(); indexar();
+  // o que já chegou de cada pedido (para o aviso do Picar saber que pedidos ainda estão à espera); sem esperar
+  lerRecebido().catch(e => console.warn("lerRecebido", e));
 }
 
 /* ---------------------------------------------------------------------
