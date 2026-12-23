@@ -1,9 +1,9 @@
-// Tira a imagem da maquete 3D (maquete-armazem.html desta pasta), parada e sem porta-paletes nem operador.
+// Tira a imagem da maquete 3D (docs/maquete-armazem.html), parada e sem porta-paletes nem operador.
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1700, height: 1000 }, deviceScaleFactor: 2, colorScheme: 'light' });
-  p.on('pageerror', e => console.log('ERRO', e.message)); await p.goto('file://' + __dirname + '/maquete-armazem.html');
+  p.on('pageerror', e => console.log('ERRO', e.message)); await p.goto('file://' + __dirname + '/../maquete-armazem.html');
   await p.addStyleTag({ content: '.bar,.dica{display:none!important} canvas{height:1000px!important}' });
   await p.evaluate(() => { document.getElementById('brod').click(); document.getElementById('bpp').click(); document.getElementById('bop').click(); });
   await p.waitForTimeout(9000);

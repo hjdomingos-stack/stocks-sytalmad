@@ -38,7 +38,7 @@ const difInv = l => Math.round((l.contado - l.sistema) * 1000) / 1000;
 
 /* Estantes, paletes e zonas do mapa, com quantos artigos lá estão */
 function zonasInv(){
-  return LAYOUT.elementos.filter(e => TIPO_EL[e.tipo]).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt", { numeric: true }))
+  return LAYOUT.elementos.filter(e => TIPO_EL[e.tipo] && guardaStock(e)).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt", { numeric: true }))
     .map(e => ({ e, n: DB.artigos.filter(a => a.loc === e.id).length }));
 }
 Inv.render = function(){
@@ -190,7 +190,7 @@ Inv.renderContar = function(){
       <td><button class="btn" data-invrm="${esc(x.c)}" title="Tirar da contagem" aria-label="Tirar ${esc(x.c)} da contagem">✕</button></td></tr>`; }).join("")}
     </table></div></div>` : "") +
     (faltam.length ? `<div class="forn"><div class="forn-cab"><h2>Por contar em ${esc(el.codigo)}</h2><span class="muted">${faltam.length} ${faltam.length === 1 ? "artigo" : "artigos"} · pique-os ou, se não estão lá, toque em "Não há"</span></div>
-    <div class="scroll"><table>${faltam.map(b => `<tr class="inv-falta"><td class="cod">${esc(b.c)}</td><td>${esc(b.d)}</td><td>${b.niv ? "nível " + esc(b.niv) : ""}</td>
+    <div class="scroll"><table>${faltam.map(b => `<tr class="inv-falta"><td class="cod">${esc(b.c)}</td><td>${esc(b.d)}</td><td>${esc(textoNivel(el, b.niv))}</td>
       <td><button class="btn" data-invzero="${esc(b.c)}">Não há (0)</button></td></tr>`).join("")}</table></div></div>` : "");
   const sem = !a;
   $$(".pad-inv button[data-ik], .pad-inv button[data-iadd]").forEach(b => { b.disabled = sem; });

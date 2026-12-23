@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maquete do armazém</title>
-<meta name="claude:search" content="Maquete 3D animada de um armazém de 20 por 10 metros com estantes, corredores, lugares de paletes e uma zona reservada. Pode rodar-se a vista, ver a planta cotada e acompanhar um porta-paletes e um operador a circular. Parece uma maquete de arquitetura em miniatura, com tabela das filas de estantes e medidas dos corredores.">
+<title>Maquete do armazém (com pilares)</title>
+<meta name="claude:search" content="Maquete 3D animada de um armazém de 20 por 10 metros com estantes arrumadas entre os pilares, corredores, lugares de paletes e uma zona para as obras. Pode rodar-se a vista, ver a planta cotada e acompanhar um porta-paletes e um operador a circular. Parece uma maquete de arquitetura em miniatura, com tabela das filas de estantes e medidas dos corredores.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -54,8 +54,8 @@ ul{padding-inline-start:20px;margin:0}li{margin-bottom:6px}
 </head>
 <body>
 <header><div class="w">
-  <h1>Maquete do armazém: proposta de arrumação</h1>
-  <p>Com a parte da frente com 5 m de fundo, as paletes e as caixas grandes ficam à volta do corredor principal (2,9 m, por onde entra o porta-paletes) e as estantes de peças vão para os dois recantos, em filas de 6 m com corredores de 1,25 a 1,4 m.</p>
+  <h1>Maquete do armazém: arrumação com os pilares</h1>
+  <p>Refeita com os pilares medidos e a porta nova de 1,80 m. São as mesmas 39 estantes e nenhuma encosta a um pilar. As paletes e as caixas grandes ficam à volta do corredor principal (2,6 m, por onde entra o porta-paletes). As peças vão para os dois recantos, com corredores de 1,25 a 1,4 m.</p>
   <div class="kpis" id="kpis"></div>
 </div></header>
 <div class="faixa"></div>
@@ -82,12 +82,15 @@ ul{padding-inline-start:20px;margin:0}li{margin-bottom:6px}
     <div>
       <h2>Como está pensado</h2>
       <ul>
-        <li><b>Paletes P1 a P8 na parede do fundo, em frente à porta</b> (lado a lado, 9,6 m): o porta-paletes entra, sobe o corredor e encaixa a palete sem passar por estantes.</li>
-        <li><b>Caixas grandes à volta do mesmo corredor</b>: fila A no fundo, ao lado das paletes, e fila B na parede da frente, à direita da porta. Chegam com o porta-paletes até à frente da estante.</li>
-        <li><b>Peças nos recantos</b>, em filas de 6 m que começam no corredor principal: 4 filas no recanto direito (estantes de 0,6 m de fundo) e 3 no esquerdo (estantes estreitas).</li>
-        <li><b>Posto do armazenista no topo esquerdo, encostado à parede da esquerda</b> (zona azul): secretária de 1,6 × 0,7 m com cadeira, tablet, pistola e impressora de etiquetas. Fica numa ponta onde ninguém passa, de costas para a parede e de frente para a porta e as paletes, a 4 m da porta. A palete que chega fica num lugar livre de P1–P8 até ser conferida.</li>
+        <li><b>Paletes P1 a P8 na parede do fundo</b> (lado a lado, 9,6 m), a 0,30 m da parede porque os pilares saem 0,25. O porta-paletes entra, sobe o corredor e encaixa a palete sem passar por estantes.</li>
+        <li><b>Caixas grandes à volta do mesmo corredor</b>: A2–A5 na parede do fundo, nos vãos entre pilares; A1 na parede esquerda e A6 na direita; B1 na parede da frente, à direita do pilar. Chegam com o porta-paletes até à frente da estante.</li>
+        <li><b>Peças nos recantos</b>, em filas que começam no corredor principal: 4 filas no recanto direito (estantes de 0,6 m de fundo) e 3 no esquerdo (estantes estreitas). C e F deixam um espaço onde está o pilar da parede.</li>
+        <li><b>Posto do armazenista ao lado da porta</b> (zona azul), entre o pilar da esquina e a porta: secretária de 1,2 × 0,6 m com cadeira, tablet, pistola e impressora de etiquetas. Vê quem entra. A palete que chega fica num lugar livre de P1–P8 até ser conferida.</li>
         <li><b>O que sai mais vai para as primeiras estantes de cada fila</b> (C1, D1, G1, H1…), junto ao corredor principal, nos níveis 2 e 3. Pesados em baixo, pouco usados ao fundo dos recantos.</li>
-        <li><b>Zona reservada</b> na parede esquerda, com o corredor da fila G à frente.</li>
+        <li><b>Zona das obras (R)</b> na parede esquerda, com as estantes R1–R3 do pilar até ao fundo (material das obras, não é stock) e o corredor da fila G à frente.</li>
+        <li><b>Paletes pequenas P9–P15</b> (650×650) no recanto direito, encostadas à parede da direita, do pilar até ao fundo.</li>
+        <li><b>A1 e A2 com 3 níveis</b>; <b>A3</b> com 2 níveis e, no de cima, 65 tubos de arrumação 100×100 (13 na horizontal × 5 em altura).</li>
+        <li><b>Pilares</b> a cinzento escuro, com as medidas lidas na folha. Faltam as medidas totais (a soma dá 19,85 m na parede do fundo).</li>
       </ul>
     </div>
   </section>
@@ -98,12 +101,12 @@ ul{padding-inline-start:20px;margin:0}li{margin-bottom:6px}
   <section>
     <h2>A confirmar antes de passar para a app</h2>
     <ul>
-      <li>A porta tem <b>2 m</b> e começa 0,5 m à direita do canto da reentrância.</li>
+      <li>A porta tem <b>1,80 m</b> (duas folhas) e começa 1,40 m depois do pilar da esquina.</li>
       <li>As estantes de <b>900×2800</b> foram lidas como 2,8 m de comprimento por 0,9 m de fundo, como as outras de caixas grandes.</li>
-      <li>O porta-paletes é <b>elétrico de condutor apeado</b> (o operador vai a pé atrás). Com uma palete de 1200×1200 costuma pedir cerca de 2,3–2,5 m de corredor (ver o valor "Ast" na ficha técnica do modelo); o corredor principal tem 2,9 m.</li>
+      <li>O porta-paletes é <b>elétrico de condutor apeado</b> (o operador vai a pé atrás). Com uma palete de 1200×1200 costuma pedir cerca de 2,3–2,5 m de corredor (ver o valor "Ast" na ficha técnica do modelo); o corredor principal tem 2,6 m.</li>
       <li>As filas dos recantos têm todas pelo menos 0,4 m de folga no fundo, para acertos se as estantes reais forem um pouco maiores.</li>
       <li>O posto do armazenista (secretária 1,6 × 0,7 m) é uma proposta: se precisar de computador, impressora A4, cacifo ou uma mesa de conferência, diga-me o tamanho e encaixo-o.</li>
-      <li>Não há pilares, quadros elétricos ou janelas que tirem espaço junto às paredes.</li>
+      <li>Pilares conforme a folha de medidas. Falta confirmar o comprimento e a profundidade totais: se a parede do fundo medir 19,85 m, o que encosta à parede direita fica 0,15 m mais à esquerda.</li>
     </ul>
   </section>
 </main>
@@ -117,36 +120,44 @@ const U=[];
 function add(f,k,x,y,v){const[len,dep,n]=T[k];U.push({id:f+(U.filter(u=>u.f==f).length+1),f,k,x,y,w:v?dep:len,d:v?len:dep,n,len,dep,v})}
 function filaH(f,x0,seq,yf){let x=x0;for(const k of seq){add(f,k,x,yf(T[k][1]),0);x+=T[k][0]}}
 function filaV(f,y0,seq,xf){let y=y0;for(const k of seq){add(f,k,xf(T[k][1]),y,1);y+=T[k][0]}}
-filaH('A',.05,'gh',d=>0);filaH('A',14.4,'ghd',d=>0);      // fundo, dos dois lados das paletes
-filaH('B',7.8,'ggi',d=>5-d);                              // frente, à direita da porta
-filaV('C',4,'ccc',d=>15);filaV('D',4,'ccc',d=>17.45-d);filaV('E',4,'ccee',d=>17.45);filaV('F',4,'bbaa',d=>20-d); // recanto direito
-filaV('G',4,'aaaae',d=>2.67-d);filaV('H',4,'ffffee',d=>2.67);filaV('I',4,'aeeeee',d=>5-d);                     // recanto esquerdo
-const PAL=[...Array(8)].map((_,i)=>({id:'P'+(i+1),x:4.75+i*1.2,y:0}));
+filaV('A',1,'g',d=>0);filaH('A',.30,'gi',d=>0);filaH('A',15.25,'hh',d=>0);filaV('A',.40,'g',d=>20-d); // A1 parede esq., A2–A5 entre pilares, A6 parede dir.
+filaH('B',10.5,'gde',d=>5-d);                             // frente, à direita do pilar
+filaV('C',5.5,'ecc',d=>15);filaV('D',4,'ccc',d=>17.45-d);filaV('E',4,'ccc',d=>17.45);
+filaV('F',3.25,'a',d=>20-d);                                  // F1: recanto direito, antes do pilar
+add('R','a',0,5.25,1);add('R','b',0,6.8,1);add('R','b',0,8.4,1); // R1–R3: zona das obras (não são stock), do pilar ao fundo
+U.find(u=>u.id=='A1').n=3;U.find(u=>u.id=='A2').n=3;           // A1 e A2 com 3 níveis
+filaV('G',4,'aaaae',d=>2.67-d);filaV('H',4,'ffffee',d=>2.67);filaV('I',4.8,'aeeeee',d=>5-d);                     // recanto esquerdo
+const PAL=[...Array(8)].map((_,i)=>({id:'P'+(i+1),x:4.75+i*1.2,y:.3}));
+// paletes pequenas 650×650 no recanto direito, do pilar ao pilar do canto do fundo
+const PAL2=[...Array(7)].map((_,i)=>({id:'P'+(i+9),x:19.35,y:5.35+i*.65}));
+// pilares medidos: x, y, largura, quanto sai
+const PIL=[[0,0,.25,.25],[4.7,0,.5,.25],[9.7,0,.5,.25],[14.65,0,.5,.25],[19.75,0,.25,.3],[0,4.75,.25,.5],[19.66,4.8,.34,.5],[5,4.5,.5,.5],[10,4.6,.5,.4],[15,5,.34,.5],[15,9.9,.34,.1],[19.66,9.9,.34,.1]];
 const RES={x:0,y:4,w:.8,d:6};
-const DOOR=[5.5,7.5];
+const DOOR=[6.9,8.7];
 
 /* ---------- resumo e tabelas ---------- */
-const area=150,ocup=U.reduce((s,u)=>s+u.w*u.d,0)+RES.w*RES.d+8*1.44;
-const n4=U.filter(u=>u.n==4).length,n2=U.length-n4;
-document.getElementById('kpis').innerHTML=[[n4,'estantes de 4 níveis'],[n2,'estantes de 2 níveis'],[8,'lugares de palete'],['2,9 m','corredor principal'],[Math.round(ocup/area*100)+'%','do chão ocupado']]
+const area=150,ocup=U.reduce((s,u)=>s+u.w*u.d,0)+8*1.44+7*.4225;
+const n4=U.filter(u=>u.n==4).length,n3=U.filter(u=>u.n==3).length,n2=U.filter(u=>u.n==2).length;
+document.getElementById('kpis').innerHTML=[[n4,'estantes de 4 níveis'],[n3,'estantes de 3 níveis'],[n2,'estantes de 2 níveis'],[15,'lugares de palete'],['2,6 m','corredor principal'],[PIL.length,'pilares'],[Math.round(ocup/area*100)+'%','do chão ocupado']]
   .map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
-const MED=[['Corredor principal',2.9,2.5],['Recanto esquerdo',1.4,.9],['Recanto direito',1.25,.9],['Frente da zona reservada',1.4,.9]];
+const MED=[['Corredor principal',2.6,2.5],['Recanto esquerdo',1.4,.9],['Recanto direito',1.25,.9],['Frente da zona das obras',1.59,.9]];
 document.getElementById('med').innerHTML=MED.map(([n,v,m])=>`<div class="r"><span>${n}</span><span class="t"><i style="width:${v/3.5*100}%"></i><u style="left:${m/3.5*100}%"></u></span><b>${String(+v.toFixed(2)).replace('.',',')} m</b></div>`).join('');
 const mm=k=>`${T[k][0]*1000}×${Math.round(T[k][1]*1000)}`;
 const conta=f=>{const c={};U.filter(u=>u.f==f).forEach(u=>c[u.k]=(c[u.k]||0)+1);return Object.entries(c).map(([k,n])=>`${n}× ${mm(k)}`).join(', ')};
 const comp=f=>U.filter(u=>u.f==f).reduce((s,u)=>s+u.len,0).toFixed(1).replace('.',',');
 const FILAS=[
-  ['A','Parede do fundo, dos dois lados das paletes',conta('A'),'2 (A5: 4)','Caixas grandes, trazidas com o porta-paletes. A5 no canto para peças.'],
-  ['B','Parede da frente, à direita da porta',conta('B'),'2','Caixas grandes, de frente para o corredor principal.'],
-  ['C','Recanto direito, parede junto à porta (6 m)',conta('C'),'4','Material médio.'],
+  ['A','A1 parede esquerda · A2–A5 parede do fundo, entre pilares · A6 parede direita',conta('A'),'2','Caixas grandes, trazidas com o porta-paletes.'],
+  ['B','Parede da frente, à direita do pilar',conta('B'),'2 (B2–B3: 4)','B1: caixas grandes. B2–B3: peças.'],
+  ['C','Recanto direito, parede junto à porta, do pilar da esquina ao pilar do fundo',conta('C'),'4','C1: peças. C2–C3: material médio.'],
   ['D','Recanto direito, ilha, lado do 1.º corredor',conta('D'),'4','Material médio.'],
   ['E','Recanto direito, ilha, lado do 2.º corredor',conta('E'),'4','Material médio e peças.'],
-  ['F','Recanto direito, parede da direita',conta('F'),'4','Material médio e peças.'],
-  ['G','Recanto esquerdo, ilha, lado da zona reservada',conta('G'),'4','Peças pequenas.'],
+  ['F','Recanto direito, parede da direita, antes do pilar',conta('F'),'4','Material médio e peças.'],
+  ['G','Recanto esquerdo, ilha, lado da zona das obras',conta('G'),'4','Peças pequenas.'],
   ['H','Recanto esquerdo, ilha, lado da parede de 5 m',conta('H'),'4','Peças pequenas.'],
-  ['I','Recanto esquerdo, parede de 5 m',conta('I'),'4','Peças pequenas.'],
-  ['P1–P8','Parede do fundo, em frente à porta','8 lugares 1200×1200','chão','Paletes lado a lado, 9,6 m, com o corredor principal à frente.'],
-  ['R','Parede esquerda, do corredor ao fundo do recanto','Zona reservada 6000×800','—','Tratada como uma estante: nada fica à frente dela.']];
+  ['I','Recanto esquerdo, parede de 5 m (I6 encostada ao fundo)',conta('I'),'4','Peças pequenas.'],
+  ['P1–P8','Parede do fundo, a 0,30 m da parede','8 lugares 1200×1200','chão','Paletes lado a lado, 9,6 m, com o corredor principal (2,6 m) à frente.'],
+  ['P9–P15','Recanto direito, parede da direita, do pilar ao fundo','7 lugares 650×650','chão','Paletes pequenas.'],
+  ['R','Zona das obras: parede esquerda, do pilar ao fundo do recanto',conta('R'),'4','Material das obras. Não é stock.']];
 document.getElementById('tf').innerHTML=FILAS.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
 
 /* ---------- cena 3D: caixas orientadas desenhadas por ordem de profundidade ---------- */
@@ -163,10 +174,12 @@ const B=(x,y,z,w,d,h,c,a=0)=>({x,y,z,w,d,h,c,a});
 const CART=['#c8a06a','#b98d55','#d6b37f','#a97f4c'],BIN=['#3d6fb6','#4f86c9','#7a8794'];
 // conteúdo das estantes (fixo)
 U.forEach(u=>{
-  const big=u.n==2,lv=big?[.12,.95]:[.1,.65,1.2,1.75];u.lv=lv;u.it=[];
-  lv.forEach((z,i)=>{let p=(u.v?u.y:u.x)+.06;const fim=(u.v?u.y+u.d:u.x+u.w)-.06;
+  const big=u.n<=3,lv=u.n==2?[.12,.95]:u.n==3?[.12,.7,1.28]:[.1,.65,1.2,1.75];u.lv=lv;u.it=[];
+  lv.forEach((z,i)=>{if(u.id=='A3'&&i==1){ // A3: 65 tubos 100×100 (13 na horizontal × 5 em altura)
+      for(let c=0;c<13;c++)for(let r=0;r<5;r++)u.it.push({b:B(u.x+.15+c*.1+.05,u.y+u.d/2,z+.03+r*.1,.094,u.dep*.94,.094,r%2?'#b9bfc7':'#d3d7dc'),l:i});return}
+    let p=(u.v?u.y:u.x)+.06;const fim=(u.v?u.y+u.d:u.x+u.w)-.06;
     while(p<fim){const w=big?.45+rnd()*.5:.22+rnd()*.28;if(p+w>fim)break;
-      if(rnd()<.8){const hh=Math.min(big?(i==0?.4+rnd()*.35:.35+rnd()*.4):.18+rnd()*.24,big?.8:.5),dd=u.dep*(.7+rnd()*.2);
+      if(rnd()<.8){const hh=Math.min(big?(i==0?.4+rnd()*.35:.35+rnd()*.4):.18+rnd()*.24,u.n==3?.5:big?.8:.5),dd=u.dep*(.7+rnd()*.2);
         const c=!big&&rnd()<.35?BIN[rnd()*3|0]:CART[rnd()*4|0];
         u.it.push({b:u.v?B(u.x+u.w/2,p+w/2,z+.03,dd,w-.03,hh,c):B(p+w/2,u.y+u.d/2,z+.03,w-.03,dd,hh,c),l:i})}
       p+=w+.02}})});
@@ -216,10 +229,10 @@ function estado(p,tt){tt%=p.tot;let s=p.seg.find(s=>tt>=s.t&&tt<s.t+s.d)||p.seg[
   return{x:s.a[0]+(s.b[0]-s.a[0])*k,y:s.a[1]+(s.b[1]-s.a[1])*k,s,k}}
 // porta-paletes: entra com palete, deixa em P6, sai; volta vazio, levanta, sai
 const sx=PAL[5].x+.6,PP=[
-  [6.5,8.6,0,'leva'],[6.5,2.4],[sx,2.4],[sx,.6,1.2,'larga'],[sx,2.4],[6.5,2.4],[6.5,8.6,1.5],
-  [6.5,2.4],[sx,2.4],[sx,.6,1.2,'pega'],[sx,2.4],[6.5,2.4],[6.5,8.6,1.5]];
+  [7.8,8.6,0,'leva'],[7.8,2.4],[sx,2.4],[sx,.9,1.2,'larga'],[sx,2.4],[7.8,2.4],[7.8,8.6,1.5],
+  [7.8,2.4],[sx,2.4],[sx,.9,1.2,'pega'],[sx,2.4],[7.8,2.4],[7.8,8.6,1.5]];
 const pp=percurso(PP,1.1);
-const op=percurso([[1.15,2.5,2.5],[1.5,3.1],[1.5,8,2.2],[1.5,3.4],[16.2,3.4],[16.2,7,2],[16.2,3.4],[1.5,3.1]],1.15);
+const op=percurso([[6.2,3.85,2.5],[6.2,2.9],[1.5,2.9],[1.5,8,2.2],[1.5,2.9],[16.2,2.9],[16.2,7,2],[16.2,2.9],[6.2,2.9]],1.15);
 let paleteP6=false,angPP=-Math.PI/2,angOp=0;
 function ppDesenho(tt){
   const e=estado(pp,tt),s=e.s;
@@ -229,7 +242,7 @@ function ppDesenho(tt){
   paleteP6=(i>ciclo||(i==ciclo&&e.k>=.5))&&(i<ciclo2||(i==ciclo2&&e.k<.5));
   if(s.mv){const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1];let alvoA=Math.atan2(dy,dx);
     // recua quando sai do lugar da palete
-    if(Math.abs(s.a[1]-.6)<.01&&dy>0)alvoA+=Math.PI;
+    if(Math.abs(s.a[1]-.9)<.01&&dy>0)alvoA+=Math.PI;
     let d=alvoA-angPP;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;angPP+=d*Math.min(1,.2)}
   const a=angPP,c=Math.cos(a),sn=Math.sin(a),off=(u)=>[e.x+u*c,e.y+u*sn];
   const parts=[];
@@ -245,7 +258,7 @@ function opDesenho(tt){const e=estado(op,tt),s=e.s;
 
 /* ---------- desenho de uma estante: montantes, prateleiras e caixas ---------- */
 function estante(u,dz,al){
-  const big=u.n==2,mesa=u.k=='x',pc=big?'#e0662a':mesa?'#5a5f66':'#2f5d9e',bc=big?'#9aa3ad':mesa?'#d9c7a6':'#c9ced6',ph=mesa?.85:1.8;
+  const big=u.n<=3&&u.k!='x',mesa=u.k=='x',pc=big?'#e0662a':mesa?'#5a5f66':'#2f5d9e',bc=big?'#9aa3ad':mesa?'#d9c7a6':'#c9ced6',ph=mesa?.85:1.8;
   const cxu=u.x+u.w/2,cyu=u.y+u.d/2,dc=proj(cxu,cyu,0)[2];
   const posts=[[u.x+.02,u.y+.02],[u.x+u.w-.02,u.y+.02],[u.x+u.w-.02,u.y+u.d-.02],[u.x+.02,u.y+u.d-.02]].map(([x,y])=>({b:B(x,y,0,.045,.045,ph,pc),d:proj(x,y,0)[2]}));
   posts.filter(p=>p.d<=dc).forEach(p=>caixa(p.b,dz,al));
@@ -283,29 +296,34 @@ function desenhar(now){
   const f0=ap((t-.2)/.6);cx.globalAlpha=f0;
   poli(ret(RES.x+.03,RES.y,RES.w-.03,RES.d),.003,'rgba(255,120,30,.22)','#ff781e',[7,5],2);
   PAL.forEach((p,i)=>poli(ret(p.x+.04,p.y+.04,1.12,1.12),.003,'rgba(255,196,0,.18)','#e0a800',null,2));
-  poli(ret(DOOR[0],4.95,2,.3),.004,'#1faa4a');
-  poli(ret(.03,1.25,1.75,2.4),.004,'rgba(61,111,182,.12)','#3d6fb6',[6,5],1.5);
+  PAL2.forEach(p=>poli(ret(p.x+.03,p.y+.03,.59,.59),.003,'rgba(255,196,0,.18)','#e0a800',null,1.5));
+  poli(ret(DOOR[0],4.95,DOOR[1]-DOOR[0],.3),.004,'#1faa4a');
+  poli(ret(5.55,3.4,1.3,1.55),.004,'rgba(61,111,182,.12)','#3d6fb6',[6,5],1.5);
   // linha amarela à frente das paletes
-  poli([[4.75,1.24],[14.35,1.24],[14.35,1.28],[4.75,1.28]],.004,'#e0a800');
+  poli([[4.75,1.54],[14.35,1.54],[14.35,1.58],[4.75,1.58]],.004,'#e0a800');
   cx.globalAlpha=1;
   // objetos ordenados por profundidade
   const L=[];
   PAR.forEach((b,i)=>L.push({d:proj(b.x,b.y,0)[2],f:()=>caixa(b,0,ap((t-.1)/.5))}));
-  const ordem={A:0,B:.5,C:1,D:1.2,E:1.4,F:1.6,G:1.1,H:1.3,I:1.5};
+  // pilares (2,4 m de altura na maquete)
+  PIL.forEach(([x,y,w,d])=>L.push({d:proj(x+w/2,y+d/2,0)[2],f:()=>caixa(B(x+w/2,y+d/2,0,w,d,2.4,'#6b7078'),0,ap((t-.3)/.5))}));
+  const ordem={A:0,B:.5,C:1,D:1.2,E:1.4,F:1.6,G:1.1,H:1.3,I:1.5,R:1.7};
   U.forEach((u,i)=>{const del=.8+ordem[u.f]*1.1+(u.v?(u.y-4)/6*.6:u.x/20*.9),p=ap((t-del)/.55);if(p<=0)return;
     L.push({d:proj(u.x+u.w/2,u.y+u.d/2,0)[2],f:()=>estante(u,(1-ease(p))*2.6,Math.min(1,p*2))})});
   const pr=ap((t-4.9)/.6);
-  if(pr>0)L.push({d:proj(.4,7,0)[2],f:()=>{const dz=(1-ease(pr))*2.6;caixa(B(.4,7,dz,.8,6,1.8,'#ff781e'),0,.22*Math.min(1,pr*2),'rgba(255,120,30,.9)')}});
   // paletes paradas (P1, P2, P3, P5, P7) e a P6 quando o porta-paletes a deixou
   const tAn=t-6;
+  // paletes pequenas ocupadas (P9, P10, P12, P13, P15)
+  [0,1,3,4,6].forEach((i,j)=>{const p=ap((t-5.4-j*.1)/.5);if(p<=0)return;const P=PAL2[i];
+    L.push({d:proj(P.x+.325,P.y+.325,0)[2],f:()=>{const dz=(1-ease(p))*2.6;caixa(B(P.x+.325,P.y+.325,dz,.65,.65,.12,'#b98a50'));caixa(B(P.x+.325,P.y+.325,.12+dz,.58,.58,.4+((i*29)%4)/10,'#cfae7d'))}})});
   [0,1,2,4,6].forEach((i,j)=>{const p=ap((t-5.2-j*.12)/.5);if(p<=0)return;const P=PAL[i];
     L.push({d:proj(P.x+.6,P.y+.6,0)[2],f:()=>{const dz=(1-ease(p))*2.6;caixa(B(P.x+.6,P.y+.6,dz,1.2,1.2,.14,'#b98a50'));caixa(B(P.x+.6,P.y+.6,.14+dz,1.1,1.1,.6+((i*37)%5)/10,'#cfae7d'))}})});
   if(tAn>0&&verPP){const e=ppDesenho(tAn);L.push({d:proj(e.x,e.y,0)[2],f:()=>e.parts.forEach(b=>caixa(b))});
     if(paleteP6){const P=PAL[5];L.push({d:proj(P.x+.6,P.y+.6,0)[2]-.01,f:()=>{caixa(B(P.x+.6,P.y+.6,0,1.2,1.2,.14,'#b98a50'));caixa(B(P.x+.6,P.y+.6,.14,1.1,1.1,.85,'#cfae7d'))}})}}
   if(tAn>0&&verOp){const e=opDesenho(tAn);L.push({d:proj(e.x,e.y,0)[2],f:()=>e.parts.forEach(b=>caixa(b))})}
   // cadeira do posto do armazenista
-  const pc=ap((t-4.2)/.5);if(pc>0)L.push({d:proj(1.05,2.5,0)[2],f:()=>{const dz=(1-ease(pc))*2;
-    caixa(B(1.05,2.5,dz,.08,.08,.42,'#2b2d31'));caixa(B(1.05,2.5,.42+dz,.46,.46,.07,'#2b3a55'));caixa(B(1.3,2.5,.45+dz,.06,.46,.5,'#2b3a55'))}});
+  const pc=ap((t-4.2)/.5);if(pc>0)L.push({d:proj(6.2,3.95,0)[2],f:()=>{const dz=(1-ease(pc))*2;
+    caixa(B(6.2,3.95,dz,.08,.08,.42,'#2b2d31'));caixa(B(6.2,3.95,.42+dz,.46,.46,.07,'#2b3a55'));caixa(B(6.2,3.7,.45+dz,.46,.06,.5,'#2b3a55'))}});
   L.sort((a,b)=>a.d-b.d).forEach(o=>o.f());
   // etiquetas
   if(t>5.5){cx.globalAlpha=ap((t-5.5)/.6);
@@ -313,20 +331,21 @@ function desenhar(now){
     if(modo=='pl'){
       U.forEach(u=>etiq(med?(u.k=='x'?'Secretária ':u.id+' ')+dim(u.len||u.d,u.dep||u.w):u.id,u.x+u.w/2,u.y+u.d/2,0,false,'#ffffffe6',u.v||u.k=='x'));
       PAL.forEach(p=>etiq(med?p.id+' 1200×1200':p.id,p.x+.6,p.y+.6,0,false,'#ffe48a'));
-      cota(9.5,1.28,9.5,4.1,'2,9 m');cota(2.4,.9,2.4,4,'3,1 m');cota(0,-.6,20,-.6,'20 m');cota(4.75,-.25,14.35,-.25,'9,6 m');
+      PAL2.forEach(p=>etiq(p.id,p.x+.325,p.y+.325,0,false,'#ffe48a'));
+      cota(12.5,1.58,12.5,4.1,'2,6 m');cota(2.4,.9,2.4,4,'3,1 m');cota(0,-.6,20,-.6,'20 m');cota(4.75,-.25,14.35,-.25,'9,6 m');
       cota(20.6,0,20.6,5,'5 m');cota(20.6,5,20.6,10,'5 m');cota(-.6,4,-.6,10,'6 m');cota(5.45,5.3,5.45,10,'5 m');
-      cota(.8,9.8,2.21,9.8,'1,4 m');cota(3.13,9.8,4.54,9.8,'1,4 m');cota(15.6,9.7,16.85,9.7,'1,25 m');cota(18.05,9.75,19.4,9.75,'1,35 m');
-      etiq('Posto do armazenista',.9,1.05,0,false,'#bcd3f5');
-      etiq('Porta 2 m',6.5,5.6,0,true,'#9fe0b3');etiq(med?'Zona reservada 6000×800':'Zona reservada',.4,7,0,true,'#ffc79a',true);etiq('Exterior',10,7.5,0)}
+      cota(.8,9.8,2.21,9.8,'1,4 m');cota(3.13,9.8,4.54,9.8,'1,4 m');cota(15.6,9.7,16.85,9.7,'1,25 m');cota(5.5,4.3,6.9,4.3,'1,4 m');cota(8.7,4.3,10,4.3,'1,3 m');cota(18.05,9.75,19.4,9.75,'1,35 m');
+      etiq('Posto',6.2,3.6,0,false,'#bcd3f5');
+      etiq('Porta 1,8 m',7.8,5.6,0,true,'#9fe0b3');etiq('R · obras',.4,4.4,0,true,'#ffc79a');etiq('Exterior',10,7.5,0)}
     else{
-      etiq('A · caixas grandes',2.4,.45,1.6,true);etiq('Paletes P1–P8',9.5,.6,1.5,true);etiq('B · caixas grandes',11.3,4.55,1.6,true);
-      etiq('C–F · recanto direito',17.5,7,2.3,true);etiq('G–I · recanto esquerdo',2.7,7,2.3,true);etiq('Zona reservada 6 × 0,8 m',.4,9,2.1,true);
-      etiq('Porta',6.5,5.1,.8,true,'#9fe0b3');etiq('Posto do armazenista',.6,2.5,1.7,true,'#bcd3f5');etiq('Corredor principal 2,9 m',9.5,2.6,.05);etiq('Exterior',10,7.5,0)}
+      etiq('A · caixas grandes',2.4,.45,1.6,true);etiq('Paletes P1–P8',9.5,.6,1.5,true);etiq('B · caixas grandes',12,4.55,1.6,true);
+      etiq('C–F · recanto direito',17.5,7,2.3,true);etiq('G–I · recanto esquerdo',2.7,7,2.3,true);etiq('R1–R3 · obras (não é stock)',.4,8.5,2.1,true);etiq('Paletes P9–P15',19.7,7.6,1.2,true);
+      etiq('Porta',7.8,5.1,.8,true,'#9fe0b3');etiq('Posto do armazenista',6.2,4.1,1.5,true,'#bcd3f5');etiq('Corredor principal 2,6 m',9.5,2.8,.05);etiq('Exterior',10,7.5,0)}
     cx.globalAlpha=1}
   // bancada do tablet (sugestão)
   requestAnimationFrame(desenhar)}
 // a bancada entra na lista de estantes como objeto simples
-U.push({id:'Secretária',f:'A',k:'x',x:0,y:1.7,w:.7,d:1.6,len:1.6,dep:.7,n:1,lv:[.75],it:[{b:B(.4,2.45,.78,.22,.3,.02,'#16181b'),l:0},{b:B(.45,2.05,.78,.1,.22,.06,'#e0a800'),l:0},{b:B(.25,2.95,.78,.28,.24,.17,'#8b8f96'),l:0}]});
+U.push({id:'Secretária',f:'B',k:'x',x:5.6,y:4.3,w:1.2,d:.6,len:1.2,dep:.6,n:1,lv:[.75],it:[{b:B(6.2,4.6,.78,.3,.22,.02,'#16181b'),l:0},{b:B(5.85,4.6,.78,.22,.1,.06,'#e0a800'),l:0},{b:B(6.55,4.7,.78,.24,.28,.17,'#8b8f96'),l:0}]});
 function tam(){const r=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr}
 new ResizeObserver(tam).observe(cv);tam();
 

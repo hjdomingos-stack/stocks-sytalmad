@@ -588,6 +588,17 @@ td.dif-menos{color:var(--erro)}
   body>*:not(#impressao){display:none!important}
   #impressao{display:block}
 }
+/* Tubos de arrumação (A3: 5 linhas × 13 colunas; mapa.js grelhaTubos): números das colunas em cima, letras das linhas à esquerda */
+.tubos{display:grid;grid-template-columns:14px repeat(var(--cols),1fr);gap:3px;margin:8px 0;max-width:340px}
+.tubos .tb-n{font:700 10px var(--mono);color:var(--ink3);text-align:center;align-self:center}
+.tubos .tb{aspect-ratio:1;border-radius:50%;border:1.5px solid #9aa5b1;background:#fff;padding:0;min-width:0}
+.tubos .tb.oc{background:#cdd6e0;border-color:#3b4a5c}
+.tubos .tb.on{background:var(--erro);border-color:var(--erro);box-shadow:0 0 0 3px rgba(198,40,40,.25);animation:pisca-tubo 1s infinite alternate}
+.tubos button.tb{cursor:pointer}
+@keyframes pisca-tubo{to{box-shadow:0 0 0 6px rgba(198,40,40,.05)}}
+.etq-tubo .ec{justify-content:center}
+.etq-tubo .el{font-size:18px;padding:3px 8px}
+label.chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px}
 /* Inventário: "O que existe" (antes de contar) e stock do sistema ao contar (só com INV_STOCK = "sempre") */
 .inv-existe #inv-q{width:300px;max-width:100%}
 .inv-existe{margin-bottom:16px}
