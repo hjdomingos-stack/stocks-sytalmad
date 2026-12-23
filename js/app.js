@@ -843,22 +843,45 @@ $("#f-login").addEventListener("submit", async e => {
    Versão nova da app (depois de um merge para o main, a Netlify publica)
    O tablet fica com a app aberta o dia todo, por isso de vez em quando
    pergunta ao servidor se os ficheiros da app mudaram (index.html, js, css;
-   não os de vendor/). Usa o ETag/Last-Modified que a Netlify manda; se o
-   servidor não os mandar, compara o próprio conteúdo. Se mudou, aparece a
-   barra "Há uma versão nova" com o botão Atualizar (recarrega a página; os
-   movimentos por enviar estão guardados no tablet e não se perdem).
+   não os de vendor/). Se mudou, aparece a barra "Há uma versão nova" com o
+   botão Atualizar (recarrega a página; os movimentos por enviar estão
+   guardados no tablet e não se perdem).
+   Para não dar falsos avisos:
+   - primeiro compara os cabeçalhos ETag/Last-Modified (rápido). A Netlify
+     às vezes muda-os sem haver versão nova (outro servidor, versão
+     comprimida, W/…), por isso, quando mudam, confirma-se pelo conteúdo
+     dos ficheiros: só há aviso se o conteúdo mudou mesmo;
+   - se algum pedido falhar (rede, erro do servidor), essa verificação não
+     conta (antes um erro passageiro parecia uma versão nova).
    --------------------------------------------------------------------- */
-let VERSAO_APP = null;
+let VERSAO_APP = null;          // { cab: assinatura pelos cabeçalhos, cont: assinatura pelo conteúdo }
 const ficheirosApp = () => [location.href.split(/[?#]/)[0],
   ...$$("script[src], link[rel=stylesheet]").map(e => e.src || e.href)
     .filter(u => u.startsWith(location.origin) && !/\/vendor\//.test(u))];     // só os da app (não as letras do Google nem vendor/)
-async function assinaturaApp(){
+// pedido a um ficheiro da app: 404 = ficheiro que não existe no site (ex.: js/demo-dados.js) e conta como "-";
+// qualquer outro erro lança exceção e a verificação desta vez não conta
+async function pedirFicheiro(u, metodo){
+  const r = await fetch(u, { method: metodo, cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${u}: ${r.status}`);
+  return r;
+}
+// ETag sem o que muda sem haver versão nova: W/, aspas e sufixos de compressão (-df, -ssl, -gzip…)
+const limparEtag = h => h.replace(/^W\//, "").replace(/"/g, "").replace(/(-(ssl|df|gzip|br))+$/, "");
+async function assinaturaCabecalhos(){
   const partes = await Promise.all(ficheirosApp().map(async u => {
-    let r = await fetch(u, { method: "HEAD", cache: "no-store" });
-    if (!r.ok) return "-";                                          // ex.: js/demo-dados.js não existe no site
-    const h = r.headers.get("etag") || r.headers.get("last-modified");
-    if (h) return h;
-    r = await fetch(u, { cache: "no-store" }); const t = await r.text();      // sem cabeçalhos: compara o conteúdo
+    const r = await pedirFicheiro(u, "HEAD");
+    if (!r) return "-";
+    const et = r.headers.get("etag");
+    return et ? limparEtag(et) : (r.headers.get("last-modified") || "?");
+  }));
+  return partes.join("|");
+}
+async function assinaturaConteudo(){
+  const partes = await Promise.all(ficheirosApp().map(async u => {
+    const r = await pedirFicheiro(u, "GET");
+    if (!r) return "-";
+    const t = await r.text();
     let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0;
     return t.length + ":" + x;
   }));
@@ -867,10 +890,13 @@ async function assinaturaApp(){
 async function verificarVersao(){
   if (location.protocol === "file:" || !navigator.onLine || !$("#nova-versao").hidden) return;
   try {
-    const a = await assinaturaApp();
-    if (VERSAO_APP === null) VERSAO_APP = a;
-    else if (a !== VERSAO_APP){ $("#nova-versao").hidden = false; som("bip"); }
-  } catch (e){ console.warn("verificar versão", e); }
+    const cab = await assinaturaCabecalhos();
+    if (VERSAO_APP === null){ VERSAO_APP = { cab, cont: await assinaturaConteudo() }; return; }   // 1.ª vez: guarda a versão aberta
+    if (cab === VERSAO_APP.cab) return;                                // nada mudou
+    const cont = await assinaturaConteudo();
+    if (cont === VERSAO_APP.cont){ VERSAO_APP.cab = cab; return; }     // só os cabeçalhos mudaram: não é versão nova
+    $("#nova-versao").hidden = false; som("bip");
+  } catch (e){ console.warn("verificar versão", e); }                 // falhou: tenta-se na próxima vez
 }
 async function atualizarApp(){
   if (pend && !await pergunta(`O artigo ${pend.art.c} está picado e ainda não foi registado. Atualizar mesmo assim?`, { sim: "Atualizar" })) return;
