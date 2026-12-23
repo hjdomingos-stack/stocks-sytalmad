@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquete do armazém (com pilares)</title>
+<meta name="claude:search" content="Maquete 3D animada de um armazém de 20 por 10 metros com estantes arrumadas entre os pilares, corredores, lugares de paletes e uma zona para as obras. Pode rodar-se a vista, ver a planta cotada e acompanhar um porta-paletes e um operador a circular. Parece uma maquete de arquitetura em miniatura, com tabela das filas de estantes e medidas dos corredores.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ecebe7,#15171a);--ink:light-dark(#17191c,#eceae5);--mut:light-dark(#5d6168,#a3a7ad);--card:light-dark(#fff,#1f2226);--line:light-dark(#d8d6d0,#33373d);--y:#ffc400;--dk:#16181b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,50px)}h2{font-size:30px;margin-bottom:12px}
+header{background:var(--dk);color:#f2f0ea;padding:22px 16px 0}
+.w{max-width:1240px;margin:0 auto}
+header p{margin:6px 0 16px;color:#c9c7c1;max-width:70ch}
+.kpis{display:flex;flex-wrap:wrap;gap:8px 28px;padding-bottom:16px}
+.kpis div{display:flex;flex-direction:column}
+.kpis b{font:700 30px/1 "Barlow Condensed",sans-serif;color:var(--y)}
+.kpis span{font-size:13px;color:#bdbab3}
+.faixa{height:12px;background:repeating-linear-gradient(-45deg,var(--y) 0 14px,var(--dk) 14px 28px)}
+.palco{position:relative;background:light-dark(#dcdad4,#202328)}
+canvas{display:block;width:100%;height:min(72vh,640px);touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.bar{position:absolute;left:12px;right:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+.bar button{pointer-events:auto;font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #0003;background:#fffffff0;color:#16181b;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--dk);color:var(--y);border-color:var(--dk)}
+.bar button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.dica{position:absolute;right:12px;bottom:10px;font-size:13px;color:var(--mut);background:var(--card);padding:4px 10px;border-radius:6px;opacity:.9}
+main{padding:28px 16px 48px}
+section{margin-bottom:36px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:28px}
+.med{display:grid;gap:12px}
+.med .r{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:15px}
+.med .t{height:22px;background:var(--line);border-radius:4px;position:relative}
+.med .t i{position:absolute;inset:0 auto 0 0;background:var(--dk);border-radius:4px}
+:root:not([data-theme=light]) .med .t i{background:light-dark(var(--dk),var(--y))}
+.med .t u{position:absolute;top:-4px;bottom:-4px;width:3px;background:#e8251a}
+.med .r b{text-align:end}
+.nota{font-size:14px;color:var(--mut);margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--card);border-radius:8px;overflow:hidden}
+th,td{text-align:start;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:14px}
+td:first-child{font-weight:700;white-space:nowrap}
+ul{padding-inline-start:20px;margin:0}li{margin-bottom:6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--mut)}.stack td:empty{display:none}.med .r{grid-template-columns:minmax(0,8em) minmax(0,1fr) 3.5em}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="w">
+  <h1>Maquete do armazém: arrumação com os pilares</h1>
+  <p>Refeita com os pilares medidos e a porta nova de 1,80 m. São as mesmas 39 estantes e nenhuma encosta a um pilar. As paletes e as caixas grandes ficam à volta do corredor principal (2,6 m, por onde entra o porta-paletes). As peças vão para os dois recantos, com corredores de 1,25 a 1,4 m.</p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+<div class="faixa"></div>
+<div class="palco">
+  <canvas id="cv" aria-label="Maquete 3D do armazém"></canvas>
+  <div class="bar">
+    <button id="b3d" aria-pressed="true">Maquete 3D</button>
+    <button id="bpl" aria-pressed="false">Planta cotada</button>
+    <button id="bmon">Montar de novo</button>
+    <button id="bpp" aria-pressed="true">Porta-paletes</button>
+    <button id="bop" aria-pressed="true">Operador</button>
+    <button id="brod" aria-pressed="true">Rodar</button>
+    <button id="bmed" aria-pressed="false">Medidas das estantes</button>
+  </div>
+  <div class="dica">Arraste para rodar · roda do rato ou dois dedos para aproximar</div>
+</div>
+<main class="w">
+  <section class="grid">
+    <div>
+      <h2>Corredores com folga para o porta-paletes</h2>
+      <div class="med" id="med"></div>
+      <p class="nota">A barra mostra a largura proposta; o traço vermelho é o mínimo habitual para esse uso.</p>
+    </div>
+    <div>
+      <h2>Como está pensado</h2>
+      <ul>
+        <li><b>Paletes P1 a P8 na parede do fundo</b> (lado a lado, 9,6 m), a 0,30 m da parede porque os pilares saem 0,25. O porta-paletes entra, sobe o corredor e encaixa a palete sem passar por estantes.</li>
+        <li><b>Caixas grandes à volta do mesmo corredor</b>: A2–A5 na parede do fundo, nos vãos entre pilares; A1 na parede esquerda e A6 na direita; B1 na parede da frente, à direita do pilar. Chegam com o porta-paletes até à frente da estante.</li>
+        <li><b>Peças nos recantos</b>, em filas que começam no corredor principal: 4 filas no recanto direito (estantes de 0,6 m de fundo) e 3 no esquerdo (estantes estreitas). C e F deixam um espaço onde está o pilar da parede.</li>
+        <li><b>Posto do armazenista ao lado da porta</b> (zona azul), entre o pilar da esquina e a porta: secretária de 1,2 × 0,6 m com cadeira, tablet, pistola e impressora de etiquetas. Vê quem entra. A palete que chega fica num lugar livre de P1–P8 até ser conferida.</li>
+        <li><b>O que sai mais vai para as primeiras estantes de cada fila</b> (C1, D1, G1, H1…), junto ao corredor principal, nos níveis 2 e 3. Pesados em baixo, pouco usados ao fundo dos recantos.</li>
+        <li><b>Zona das obras (R)</b> na parede esquerda, com as estantes R1–R3 do pilar até ao fundo (material das obras, não é stock) e o corredor da fila G à frente.</li>
+        <li><b>Paletes pequenas P9–P15</b> (650×650) no recanto direito, encostadas à parede da direita, do pilar até ao fundo.</li>
+        <li><b>A1 e A2 com 3 níveis</b>; <b>A3</b> com 2 níveis e, no de cima, 65 tubos de arrumação 100×100 (13 na horizontal × 5 em altura).</li>
+        <li><b>Pilares</b> a cinzento escuro, com as medidas lidas na folha. Faltam as medidas totais (a soma dá 19,85 m na parede do fundo).</li>
+      </ul>
+    </div>
+  </section>
+  <section>
+    <h2>Filas de estantes</h2>
+    <table class="stack"><thead><tr><th>Fila</th><th>Onde</th><th>Estantes</th><th>Níveis</th><th>Para quê</th></tr></thead><tbody id="tf"></tbody></table>
+  </section>
+  <section>
+    <h2>A confirmar antes de passar para a app</h2>
+    <ul>
+      <li>A porta tem <b>1,80 m</b> (duas folhas) e começa 1,40 m depois do pilar da esquina.</li>
+      <li>As estantes de <b>900×2800</b> foram lidas como 2,8 m de comprimento por 0,9 m de fundo, como as outras de caixas grandes.</li>
+      <li>O porta-paletes é <b>elétrico de condutor apeado</b> (o operador vai a pé atrás). Com uma palete de 1200×1200 costuma pedir cerca de 2,3–2,5 m de corredor (ver o valor "Ast" na ficha técnica do modelo); o corredor principal tem 2,6 m.</li>
+      <li>As filas dos recantos têm todas pelo menos 0,4 m de folga no fundo, para acertos se as estantes reais forem um pouco maiores.</li>
+      <li>O posto do armazenista (secretária 1,6 × 0,7 m) é uma proposta: se precisar de computador, impressora A4, cacifo ou uma mesa de conferência, diga-me o tamanho e encaixo-o.</li>
+      <li>Pilares conforme a folha de medidas. Falta confirmar o comprimento e a profundidade totais: se a parede do fundo medir 19,85 m, o que encosta à parede direita fica 0,15 m mais à esquerda.</li>
+    </ul>
+  </section>
+</main>
+<script>
+{
+/* ---------- dados da proposta (metros; x da esquerda para a direita, y do fundo para a frente) ---------- */
+const T={ // tipo: comprimento, fundo, níveis
+  a:[1.2,.45,4],b:[1.6,.63,4],c:[1.8,.6,4],d:[.9,.44,4],e:[.8,.4,4],f:[.9,.46,4],g:[2.8,.9,2],h:[1.9,.9,2],i:[1.5,.9,2]};
+const U=[];
+// cada estante: x,y = canto; w,d = extensão em x e em y; len,dep = comprimento e fundo; v = fila vertical (recantos)
+function add(f,k,x,y,v){const[len,dep,n]=T[k];U.push({id:f+(U.filter(u=>u.f==f).length+1),f,k,x,y,w:v?dep:len,d:v?len:dep,n,len,dep,v})}
+function filaH(f,x0,seq,yf){let x=x0;for(const k of seq){add(f,k,x,yf(T[k][1]),0);x+=T[k][0]}}
+function filaV(f,y0,seq,xf){let y=y0;for(const k of seq){add(f,k,xf(T[k][1]),y,1);y+=T[k][0]}}
+filaV('A',1,'g',d=>0);filaH('A',.30,'gi',d=>0);filaH('A',15.25,'hh',d=>0);filaV('A',.40,'g',d=>20-d); // A1 parede esq., A2–A5 entre pilares, A6 parede dir.
+filaH('B',10.5,'gde',d=>5-d);                             // frente, à direita do pilar
+filaV('C',5.5,'ecc',d=>15);filaV('D',4,'ccc',d=>17.45-d);filaV('E',4,'ccc',d=>17.45);
+filaV('F',3.25,'a',d=>20-d);                                  // F1: recanto direito, antes do pilar
+add('R','a',0,5.25,1);add('R','b',0,6.8,1);add('R','b',0,8.4,1); // R1–R3: zona das obras (não são stock), do pilar ao fundo
+U.find(u=>u.id=='A1').n=3;U.find(u=>u.id=='A2').n=3;           // A1 e A2 com 3 níveis
+filaV('G',4,'aaaae',d=>2.67-d);filaV('H',4,'ffffee',d=>2.67);filaV('I',4.8,'aeeeee',d=>5-d);                     // recanto esquerdo
+const PAL=[...Array(8)].map((_,i)=>({id:'P'+(i+1),x:4.75+i*1.2,y:.3}));
+// paletes pequenas 650×650 no recanto direito, do pilar ao pilar do canto do fundo
+const PAL2=[...Array(7)].map((_,i)=>({id:'P'+(i+9),x:19.35,y:5.35+i*.65}));
+// pilares medidos: x, y, largura, quanto sai
+const PIL=[[0,0,.25,.25],[4.7,0,.5,.25],[9.7,0,.5,.25],[14.65,0,.5,.25],[19.75,0,.25,.3],[0,4.75,.25,.5],[19.66,4.8,.34,.5],[5,4.5,.5,.5],[10,4.6,.5,.4],[15,5,.34,.5],[15,9.9,.34,.1],[19.66,9.9,.34,.1]];
+const RES={x:0,y:4,w:.8,d:6};
+const DOOR=[6.9,8.7];
+
+/* ---------- resumo e tabelas ---------- */
+const area=150,ocup=U.reduce((s,u)=>s+u.w*u.d,0)+8*1.44+7*.4225;
+const n4=U.filter(u=>u.n==4).length,n3=U.filter(u=>u.n==3).length,n2=U.filter(u=>u.n==2).length;
+document.getElementById('kpis').innerHTML=[[n4,'estantes de 4 níveis'],[n3,'estantes de 3 níveis'],[n2,'estantes de 2 níveis'],[15,'lugares de palete'],['2,6 m','corredor principal'],[PIL.length,'pilares'],[Math.round(ocup/area*100)+'%','do chão ocupado']]
+  .map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+const MED=[['Corredor principal',2.6,2.5],['Recanto esquerdo',1.4,.9],['Recanto direito',1.25,.9],['Frente da zona das obras',1.59,.9]];
+document.getElementById('med').innerHTML=MED.map(([n,v,m])=>`<div class="r"><span>${n}</span><span class="t"><i style="width:${v/3.5*100}%"></i><u style="left:${m/3.5*100}%"></u></span><b>${String(+v.toFixed(2)).replace('.',',')} m</b></div>`).join('');
+const mm=k=>`${T[k][0]*1000}×${Math.round(T[k][1]*1000)}`;
+const conta=f=>{const c={};U.filter(u=>u.f==f).forEach(u=>c[u.k]=(c[u.k]||0)+1);return Object.entries(c).map(([k,n])=>`${n}× ${mm(k)}`).join(', ')};
+const comp=f=>U.filter(u=>u.f==f).reduce((s,u)=>s+u.len,0).toFixed(1).replace('.',',');
+const FILAS=[
+  ['A','A1 parede esquerda · A2–A5 parede do fundo, entre pilares · A6 parede direita',conta('A'),'2','Caixas grandes, trazidas com o porta-paletes.'],
+  ['B','Parede da frente, à direita do pilar',conta('B'),'2 (B2–B3: 4)','B1: caixas grandes. B2–B3: peças.'],
+  ['C','Recanto direito, parede junto à porta, do pilar da esquina ao pilar do fundo',conta('C'),'4','C1: peças. C2–C3: material médio.'],
+  ['D','Recanto direito, ilha, lado do 1.º corredor',conta('D'),'4','Material médio.'],
+  ['E','Recanto direito, ilha, lado do 2.º corredor',conta('E'),'4','Material médio e peças.'],
+  ['F','Recanto direito, parede da direita, antes do pilar',conta('F'),'4','Material médio e peças.'],
+  ['G','Recanto esquerdo, ilha, lado da zona das obras',conta('G'),'4','Peças pequenas.'],
+  ['H','Recanto esquerdo, ilha, lado da parede de 5 m',conta('H'),'4','Peças pequenas.'],
+  ['I','Recanto esquerdo, parede de 5 m (I6 encostada ao fundo)',conta('I'),'4','Peças pequenas.'],
+  ['P1–P8','Parede do fundo, a 0,30 m da parede','8 lugares 1200×1200','chão','Paletes lado a lado, 9,6 m, com o corredor principal (2,6 m) à frente.'],
+  ['P9–P15','Recanto direito, parede da direita, do pilar ao fundo','7 lugares 650×650','chão','Paletes pequenas.'],
+  ['R','Zona das obras: parede esquerda, do pilar ao fundo do recanto',conta('R'),'4','Material das obras. Não é stock.']];
+document.getElementById('tf').innerHTML=FILAS.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+/* ---------- cena 3D: caixas orientadas desenhadas por ordem de profundidade ---------- */
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const reduz=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,dpr=1;
+const cam={th:-.55,ph:.62,z:1,px:0,py:0},alvo={th:-.55,ph:.62,z:1,px:0,py:0};
+let modo='3d',med=false,rodar=!reduz,verPP=true,verOp=true,t0=performance.now(),mexeu=false;
+
+let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+function cor(h,f){const n=parseInt(h.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;return`rgb(${r*f|0},${g*f|0},${b*f|0})`}
+// caixa: centro (x,y), base z, dimensões, ângulo
+const B=(x,y,z,w,d,h,c,a=0)=>({x,y,z,w,d,h,c,a});
+const CART=['#c8a06a','#b98d55','#d6b37f','#a97f4c'],BIN=['#3d6fb6','#4f86c9','#7a8794'];
+// conteúdo das estantes (fixo)
+U.forEach(u=>{
+  const big=u.n<=3,lv=u.n==2?[.12,.95]:u.n==3?[.12,.7,1.28]:[.1,.65,1.2,1.75];u.lv=lv;u.it=[];
+  lv.forEach((z,i)=>{if(u.id=='A3'&&i==1){ // A3: 65 tubos 100×100 (13 na horizontal × 5 em altura)
+      for(let c=0;c<13;c++)for(let r=0;r<5;r++)u.it.push({b:B(u.x+.15+c*.1+.05,u.y+u.d/2,z+.03+r*.1,.094,u.dep*.94,.094,r%2?'#b9bfc7':'#d3d7dc'),l:i});return}
+    let p=(u.v?u.y:u.x)+.06;const fim=(u.v?u.y+u.d:u.x+u.w)-.06;
+    while(p<fim){const w=big?.45+rnd()*.5:.22+rnd()*.28;if(p+w>fim)break;
+      if(rnd()<.8){const hh=Math.min(big?(i==0?.4+rnd()*.35:.35+rnd()*.4):.18+rnd()*.24,u.n==3?.5:big?.8:.5),dd=u.dep*(.7+rnd()*.2);
+        const c=!big&&rnd()<.35?BIN[rnd()*3|0]:CART[rnd()*4|0];
+        u.it.push({b:u.v?B(u.x+u.w/2,p+w/2,z+.03,dd,w-.03,hh,c):B(p+w/2,u.y+u.d/2,z+.03,w-.03,dd,hh,c),l:i})}
+      p+=w+.02}})});
+
+function proj(x,y,z){const c=Math.cos(cam.th),s=Math.sin(cam.th),xr=x*c-y*s,yr=x*s+y*c,cp=Math.cos(cam.ph),sp=Math.sin(cam.ph);
+  return[xr,yr*sp-z*cp,yr*cp+z*sp]}
+let K=1,OX=0,OY=0;
+function scr(p){return[OX+p[0]*K,OY+p[1]*K]}
+function ajustar(){
+  const plano=modo=='pl';const c=proj(10,5,plano?0:.9);
+  const top=W<700?150:64; // espaço dos botões por cima
+  let ext=plano?Math.max(21.8/W,12.4/(H-top)):Math.max(23/W,(22.4*Math.sin(cam.ph)+3)/(H-top*.6));
+  K=cam.z/ext;OX=W/2-c[0]*K+cam.px;OY=(H+top)/2-c[1]*K+(plano?0:6)+cam.py}
+function cantos(b,dz){const c=Math.cos(b.a),s=Math.sin(b.a),hw=b.w/2,hd=b.d/2,P=[];
+  for(const z of[b.z+dz,b.z+b.h+dz])for(const[u,v]of[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]])P.push([b.x+u*c-v*s,b.y+u*s+v*c,z]);return P}
+const FACES=[[0,3,2,1,0,0,-1],[4,5,6,7,0,0,1],[0,1,5,4,0,-1,0],[2,3,7,6,0,1,0],[1,2,6,5,1,0,0],[3,0,4,7,-1,0,0]];
+function caixa(b,dz=0,al=1,cont){
+  const P=cantos(b,dz).map(p=>scr(proj(...p)));const ca=Math.cos(b.a),sa=Math.sin(b.a);
+  cx.globalAlpha=al;
+  for(const f of FACES){const q=f.slice(0,4).map(i=>P[i]);
+    const ar=(q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]);if(ar>=0)continue;
+    const nx=f[4]*ca-f[5]*sa,ny=f[4]*sa+f[5]*ca,lz=f[6];
+    const luz=lz>0?1:lz<0?.5:.72+.14*nx-.1*ny;
+    cx.beginPath();cx.moveTo(...q[0]);for(let i=1;i<4;i++)cx.lineTo(...q[i]);cx.closePath();
+    cx.fillStyle=cor(b.c,luz);cx.fill();if(cont){cx.strokeStyle=cont;cx.lineWidth=1;cx.stroke()}}
+  cx.globalAlpha=1}
+function poli(pts,z,fill,stroke,dash,lw=1.5){cx.beginPath();pts.forEach((p,i)=>{const s=scr(proj(p[0],p[1],z));i?cx.lineTo(...s):cx.moveTo(...s)});cx.closePath();
+  if(fill){cx.fillStyle=fill;cx.fill()}if(stroke){cx.setLineDash(dash||[]);cx.strokeStyle=stroke;cx.lineWidth=lw;cx.stroke();cx.setLineDash([])}}
+const ret=(x,y,w,d)=>[[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
+
+/* paredes partidas em troços curtos para a ordenação funcionar */
+const PAR=[];
+function parede(x1,y1,x2,y2){const L=Math.hypot(x2-x1,y2-y1),n=Math.ceil(L/1);for(let i=0;i<n;i++){
+  const a=i/n,b=(i+1)/n,xa=x1+(x2-x1)*a,ya=y1+(y2-y1)*a,xb=x1+(x2-x1)*b,yb=y1+(y2-y1)*b;
+  PAR.push(B((xa+xb)/2,(ya+yb)/2,0,Math.abs(xb-xa)||.2,Math.abs(yb-ya)||.2,.55,'#8b8f96'))}}
+parede(-.1,-.1,20.1,-.1);parede(-.1,-.1,-.1,10.1);parede(20.1,-.1,20.1,10.1);parede(-.1,10.1,5.1,10.1);parede(14.9,10.1,20.1,10.1);
+parede(5.1,5.1,5.1,10.1);parede(14.9,5.1,14.9,10.1);parede(5,5.1,DOOR[0],5.1);parede(DOOR[1],5.1,15,5.1);
+
+/* ---------- animação: porta-paletes e operador ---------- */
+function percurso(pts,vel){ // pts: [x,y,pausa,acção]
+  const seg=[];let t=0;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];
+    if(a[2])seg.push({t,d:a[2],a,b:a,act:a[3]}),t+=a[2];
+    const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L>0)seg.push({t,d:L/vel,a,b,mv:1}),t+=L/vel}
+  return{seg,tot:t}}
+function estado(p,tt){tt%=p.tot;let s=p.seg.find(s=>tt>=s.t&&tt<s.t+s.d)||p.seg[0];const k=(tt-s.t)/s.d;
+  return{x:s.a[0]+(s.b[0]-s.a[0])*k,y:s.a[1]+(s.b[1]-s.a[1])*k,s,k}}
+// porta-paletes: entra com palete, deixa em P6, sai; volta vazio, levanta, sai
+const sx=PAL[5].x+.6,PP=[
+  [7.8,8.6,0,'leva'],[7.8,2.4],[sx,2.4],[sx,.9,1.2,'larga'],[sx,2.4],[7.8,2.4],[7.8,8.6,1.5],
+  [7.8,2.4],[sx,2.4],[sx,.9,1.2,'pega'],[sx,2.4],[7.8,2.4],[7.8,8.6,1.5]];
+const pp=percurso(PP,1.1);
+const op=percurso([[6.2,3.85,2.5],[6.2,2.9],[1.5,2.9],[1.5,8,2.2],[1.5,2.9],[16.2,2.9],[16.2,7,2],[16.2,2.9],[6.2,2.9]],1.15);
+let paleteP6=false,angPP=-Math.PI/2,angOp=0;
+function ppDesenho(tt){
+  const e=estado(pp,tt),s=e.s;
+  // carga: alterna conforme a fase do ciclo
+  const i=pp.seg.indexOf(s),ciclo=pp.seg.findIndex(q=>q.act=='larga'),ciclo2=pp.seg.findIndex(q=>q.act=='pega');
+  const leva=i<ciclo||(i==ciclo&&e.k<.5)||i>ciclo2||(i==ciclo2&&e.k>=.5);
+  paleteP6=(i>ciclo||(i==ciclo&&e.k>=.5))&&(i<ciclo2||(i==ciclo2&&e.k<.5));
+  if(s.mv){const dx=s.b[0]-s.a[0],dy=s.b[1]-s.a[1];let alvoA=Math.atan2(dy,dx);
+    // recua quando sai do lugar da palete
+    if(Math.abs(s.a[1]-.9)<.01&&dy>0)alvoA+=Math.PI;
+    let d=alvoA-angPP;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;angPP+=d*Math.min(1,.2)}
+  const a=angPP,c=Math.cos(a),sn=Math.sin(a),off=(u)=>[e.x+u*c,e.y+u*sn];
+  const parts=[];
+  for(const v of[-.19,.19]){const[x,y]=[e.x-v*sn,e.y+v*c];parts.push(B(x,y,0,1.15,.16,.08,'#2b2d31',a))}
+  const[bx,by]=off(-.72);parts.push(B(bx,by,0,.28,.6,.38,'#e8251a',a));
+  const[hx,hy]=off(-.95);parts.push(B(hx,hy,.3,.06,.08,.9,'#2b2d31',a));parts.push(B(hx,hy,1.15,.06,.42,.06,'#2b2d31',a));
+  if(leva){parts.push(B(e.x,e.y,.08,1.2,1.2,.14,'#b98a50',a));parts.push(B(e.x,e.y,.22,1.1,1.1,.85,'#cfae7d',a))}
+  return{x:e.x,y:e.y,parts}}
+function opDesenho(tt){const e=estado(op,tt),s=e.s;
+  if(s.mv){const al=Math.atan2(s.b[1]-s.a[1],s.b[0]-s.a[0]);let d=al-angOp;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;angOp+=d*.2}
+  const passo=s.mv?Math.sin(tt*9)*.04:0;
+  return{x:e.x,y:e.y,parts:[B(e.x,e.y,0,.22,.36,.85,'#2b3a55',angOp),B(e.x,e.y,.85,.26,.42,.6,'#ffc400',angOp),B(e.x,e.y,1.47+passo*.1,.2,.2,.24,'#e2b48c',angOp)]}}
+
+/* ---------- desenho de uma estante: montantes, prateleiras e caixas ---------- */
+function estante(u,dz,al){
+  const big=u.n<=3&&u.k!='x',mesa=u.k=='x',pc=big?'#e0662a':mesa?'#5a5f66':'#2f5d9e',bc=big?'#9aa3ad':mesa?'#d9c7a6':'#c9ced6',ph=mesa?.85:1.8;
+  const cxu=u.x+u.w/2,cyu=u.y+u.d/2,dc=proj(cxu,cyu,0)[2];
+  const posts=[[u.x+.02,u.y+.02],[u.x+u.w-.02,u.y+.02],[u.x+u.w-.02,u.y+u.d-.02],[u.x+.02,u.y+u.d-.02]].map(([x,y])=>({b:B(x,y,0,.045,.045,ph,pc),d:proj(x,y,0)[2]}));
+  posts.filter(p=>p.d<=dc).forEach(p=>caixa(p.b,dz,al));
+  u.lv.forEach((z,i)=>{caixa(B(cxu,cyu,z,u.w,u.d,.03,bc),dz,al);
+    u.it.filter(t=>t.l==i).sort((p,q)=>proj(p.b.x,p.b.y,0)[2]-proj(q.b.x,q.b.y,0)[2]).forEach(t=>caixa(t.b,dz,al))});
+  posts.filter(p=>p.d>dc).forEach(p=>caixa(p.b,dz,al))}
+
+/* ---------- etiquetas ---------- */
+function etiq(txt,x,y,z,forte,caixaCor,rot){const[px,py]=scr(proj(x,y,z));cx.font=`${forte?700:600} ${forte?15:12}px Barlow, sans-serif`;
+  const w=cx.measureText(txt).width+12,h=forte?24:19,bw=rot?h:w,bh=rot?w:h,r=[px-bw/2,py-bh/2,bw,bh];
+  if(etq.some(q=>r[0]<q[0]+q[2]&&q[0]<r[0]+r[2]&&r[1]<q[1]+q[3]&&q[1]<r[1]+r[3]))return;etq.push(r);
+  cx.save();cx.translate(px,py);if(rot)cx.rotate(-Math.PI/2);
+  cx.fillStyle=caixaCor||'rgba(22,24,27,.86)';cx.beginPath();cx.roundRect(-w/2,-h/2,w,h,5);cx.fill();
+  cx.fillStyle=caixaCor?'#16181b':'#fff';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(txt,0,1);cx.restore()}
+let etq=[];
+function cota(x1,y1,x2,y2,txt){const a=scr(proj(x1,y1,0)),b=scr(proj(x2,y2,0));cx.strokeStyle='#c4161c';cx.fillStyle='#c4161c';cx.lineWidth=1.6;
+  cx.beginPath();cx.moveTo(...a);cx.lineTo(...b);cx.stroke();
+  const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);for(const[p,s]of[[a,1],[b,-1]]){cx.beginPath();cx.moveTo(...p);
+    cx.lineTo(p[0]+s*8*Math.cos(ang)-4*Math.sin(ang),p[1]+s*8*Math.sin(ang)+4*Math.cos(ang));cx.lineTo(p[0]+s*8*Math.cos(ang)+4*Math.sin(ang),p[1]+s*8*Math.sin(ang)-4*Math.cos(ang));cx.fill()}
+  etiq(txt,(x1+x2)/2,(y1+y2)/2,0,false,'#fff')}
+
+/* ---------- ciclo de desenho ---------- */
+const ease=p=>1-(1-p)**3;
+function desenhar(now){
+  const t=(now-t0)/1000;
+  if(rodar&&modo=='3d'&&!mexeu)alvo.th-=.0012;
+  for(const k of['th','ph','z','px','py'])cam[k]+=(alvo[k]-cam[k])*.12;
+  ajustar();cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);etq=[];
+  const esc=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!='light'||document.documentElement.dataset.theme=='dark';
+  // exterior e chão
+  poli(ret(-2,-1.5,24,13.5),-.01,esc?'#2a2e33':'#cfccc5');
+  poli([[0,0],[20,0],[20,10],[15,10],[15,5],[5,5],[5,10],[0,10]],0,esc?'#4a4e55':'#f3f1ec');
+  const ap=p=>Math.max(0,Math.min(1,p));
+  // marcações no chão
+  const f0=ap((t-.2)/.6);cx.globalAlpha=f0;
+  poli(ret(RES.x+.03,RES.y,RES.w-.03,RES.d),.003,'rgba(255,120,30,.22)','#ff781e',[7,5],2);
+  PAL.forEach((p,i)=>poli(ret(p.x+.04,p.y+.04,1.12,1.12),.003,'rgba(255,196,0,.18)','#e0a800',null,2));
+  PAL2.forEach(p=>poli(ret(p.x+.03,p.y+.03,.59,.59),.003,'rgba(255,196,0,.18)','#e0a800',null,1.5));
+  poli(ret(DOOR[0],4.95,DOOR[1]-DOOR[0],.3),.004,'#1faa4a');
+  poli(ret(5.55,3.4,1.3,1.55),.004,'rgba(61,111,182,.12)','#3d6fb6',[6,5],1.5);
+  // linha amarela à frente das paletes
+  poli([[4.75,1.54],[14.35,1.54],[14.35,1.58],[4.75,1.58]],.004,'#e0a800');
+  cx.globalAlpha=1;
+  // objetos ordenados por profundidade
+  const L=[];
+  PAR.forEach((b,i)=>L.push({d:proj(b.x,b.y,0)[2],f:()=>caixa(b,0,ap((t-.1)/.5))}));
+  // pilares (2,4 m de altura na maquete)
+  PIL.forEach(([x,y,w,d])=>L.push({d:proj(x+w/2,y+d/2,0)[2],f:()=>caixa(B(x+w/2,y+d/2,0,w,d,2.4,'#6b7078'),0,ap((t-.3)/.5))}));
+  const ordem={A:0,B:.5,C:1,D:1.2,E:1.4,F:1.6,G:1.1,H:1.3,I:1.5,R:1.7};
+  U.forEach((u,i)=>{const del=.8+ordem[u.f]*1.1+(u.v?(u.y-4)/6*.6:u.x/20*.9),p=ap((t-del)/.55);if(p<=0)return;
+    L.push({d:proj(u.x+u.w/2,u.y+u.d/2,0)[2],f:()=>estante(u,(1-ease(p))*2.6,Math.min(1,p*2))})});
+  const pr=ap((t-4.9)/.6);
+  // paletes paradas (P1, P2, P3, P5, P7) e a P6 quando o porta-paletes a deixou
+  const tAn=t-6;
+  // paletes pequenas ocupadas (P9, P10, P12, P13, P15)
+  [0,1,3,4,6].forEach((i,j)=>{const p=ap((t-5.4-j*.1)/.5);if(p<=0)return;const P=PAL2[i];
+    L.push({d:proj(P.x+.325,P.y+.325,0)[2],f:()=>{const dz=(1-ease(p))*2.6;caixa(B(P.x+.325,P.y+.325,dz,.65,.65,.12,'#b98a50'));caixa(B(P.x+.325,P.y+.325,.12+dz,.58,.58,.4+((i*29)%4)/10,'#cfae7d'))}})});
+  [0,1,2,4,6].forEach((i,j)=>{const p=ap((t-5.2-j*.12)/.5);if(p<=0)return;const P=PAL[i];
+    L.push({d:proj(P.x+.6,P.y+.6,0)[2],f:()=>{const dz=(1-ease(p))*2.6;caixa(B(P.x+.6,P.y+.6,dz,1.2,1.2,.14,'#b98a50'));caixa(B(P.x+.6,P.y+.6,.14+dz,1.1,1.1,.6+((i*37)%5)/10,'#cfae7d'))}})});
+  if(tAn>0&&verPP){const e=ppDesenho(tAn);L.push({d:proj(e.x,e.y,0)[2],f:()=>e.parts.forEach(b=>caixa(b))});
+    if(paleteP6){const P=PAL[5];L.push({d:proj(P.x+.6,P.y+.6,0)[2]-.01,f:()=>{caixa(B(P.x+.6,P.y+.6,0,1.2,1.2,.14,'#b98a50'));caixa(B(P.x+.6,P.y+.6,.14,1.1,1.1,.85,'#cfae7d'))}})}}
+  if(tAn>0&&verOp){const e=opDesenho(tAn);L.push({d:proj(e.x,e.y,0)[2],f:()=>e.parts.forEach(b=>caixa(b))})}
+  // cadeira do posto do armazenista
+  const pc=ap((t-4.2)/.5);if(pc>0)L.push({d:proj(6.2,3.95,0)[2],f:()=>{const dz=(1-ease(pc))*2;
+    caixa(B(6.2,3.95,dz,.08,.08,.42,'#2b2d31'));caixa(B(6.2,3.95,.42+dz,.46,.46,.07,'#2b3a55'));caixa(B(6.2,3.7,.45+dz,.46,.06,.5,'#2b3a55'))}});
+  L.sort((a,b)=>a.d-b.d).forEach(o=>o.f());
+  // etiquetas
+  if(t>5.5){cx.globalAlpha=ap((t-5.5)/.6);
+    const dim=(l,d)=>`${Math.round(l*1000)}×${Math.round(d*1000)}`;
+    if(modo=='pl'){
+      U.forEach(u=>etiq(med?(u.k=='x'?'Secretária ':u.id+' ')+dim(u.len||u.d,u.dep||u.w):u.id,u.x+u.w/2,u.y+u.d/2,0,false,'#ffffffe6',u.v||u.k=='x'));
+      PAL.forEach(p=>etiq(med?p.id+' 1200×1200':p.id,p.x+.6,p.y+.6,0,false,'#ffe48a'));
+      PAL2.forEach(p=>etiq(p.id,p.x+.325,p.y+.325,0,false,'#ffe48a'));
+      cota(12.5,1.58,12.5,4.1,'2,6 m');cota(2.4,.9,2.4,4,'3,1 m');cota(0,-.6,20,-.6,'20 m');cota(4.75,-.25,14.35,-.25,'9,6 m');
+      cota(20.6,0,20.6,5,'5 m');cota(20.6,5,20.6,10,'5 m');cota(-.6,4,-.6,10,'6 m');cota(5.45,5.3,5.45,10,'5 m');
+      cota(.8,9.8,2.21,9.8,'1,4 m');cota(3.13,9.8,4.54,9.8,'1,4 m');cota(15.6,9.7,16.85,9.7,'1,25 m');cota(5.5,4.3,6.9,4.3,'1,4 m');cota(8.7,4.3,10,4.3,'1,3 m');cota(18.05,9.75,19.4,9.75,'1,35 m');
+      etiq('Posto',6.2,3.6,0,false,'#bcd3f5');
+      etiq('Porta 1,8 m',7.8,5.6,0,true,'#9fe0b3');etiq('R · obras',.4,4.4,0,true,'#ffc79a');etiq('Exterior',10,7.5,0)}
+    else{
+      etiq('A · caixas grandes',2.4,.45,1.6,true);etiq('Paletes P1–P8',9.5,.6,1.5,true);etiq('B · caixas grandes',12,4.55,1.6,true);
+      etiq('C–F · recanto direito',17.5,7,2.3,true);etiq('G–I · recanto esquerdo',2.7,7,2.3,true);etiq('R1–R3 · obras (não é stock)',.4,8.5,2.1,true);etiq('Paletes P9–P15',19.7,7.6,1.2,true);
+      etiq('Porta',7.8,5.1,.8,true,'#9fe0b3');etiq('Posto do armazenista',6.2,4.1,1.5,true,'#bcd3f5');etiq('Corredor principal 2,6 m',9.5,2.8,.05);etiq('Exterior',10,7.5,0)}
+    cx.globalAlpha=1}
+  // bancada do tablet (sugestão)
+  requestAnimationFrame(desenhar)}
+// a bancada entra na lista de estantes como objeto simples
+U.push({id:'Secretária',f:'B',k:'x',x:5.6,y:4.3,w:1.2,d:.6,len:1.2,dep:.6,n:1,lv:[.75],it:[{b:B(6.2,4.6,.78,.3,.22,.02,'#16181b'),l:0},{b:B(5.85,4.6,.78,.22,.1,.06,'#e0a800'),l:0},{b:B(6.55,4.7,.78,.24,.28,.17,'#8b8f96'),l:0}]});
+function tam(){const r=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr}
+new ResizeObserver(tam).observe(cv);tam();
+
+/* ---------- controlos ---------- */
+const $=i=>document.getElementById(i);
+const dica=()=>{document.querySelector('.dica').textContent=modo=='pl'?'Planta: arraste para mover · roda do rato ou dois dedos para aproximar e ver todas as medidas':'Arraste para rodar · roda do rato ou dois dedos para aproximar'};
+function prime(id,v){$(id).setAttribute('aria-pressed',v)}
+$('b3d').onclick=()=>{modo='3d';med=false;prime('bmed',false);Object.assign(alvo,{th:-.55,ph:.62,z:1,px:0,py:0});dica();prime('b3d',true);prime('bpl',false)};
+$('bpl').onclick=()=>{modo='pl';Object.assign(alvo,{th:0,ph:Math.PI/2,z:1,px:0,py:0});dica();prime('bpl',true);prime('b3d',false)};
+$('bmon').onclick=()=>{t0=performance.now()};
+$('bpp').onclick=()=>{verPP=!verPP;prime('bpp',verPP)};
+$('bop').onclick=()=>{verOp=!verOp;prime('bop',verOp)};
+$('bmed').onclick=()=>{med=!med;prime('bmed',med);if(med)$('bpl').onclick()};
+$('brod').onclick=()=>{rodar=!rodar;mexeu=false;prime('brod',rodar)};
+prime('brod',rodar);
+const ptr=new Map();let dist0=0,z0=1;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size==2){const[a,b]=[...ptr.values()];dist0=Math.hypot(a[0]-b[0],a[1]-b[1]);z0=alvo.z}});
+cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const p=ptr.get(e.pointerId);
+  if(ptr.size==2){ptr.set(e.pointerId,[e.clientX,e.clientY]);const[a,b]=[...ptr.values()];alvo.z=Math.max(.6,Math.min(3,z0*Math.hypot(a[0]-b[0],a[1]-b[1])/dist0));return}
+  const dx=e.clientX-p[0],dy=e.clientY-p[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);mexeu=true;
+  if(modo=='pl'){alvo.px+=dx;alvo.py+=dy;cam.px=alvo.px;cam.py=alvo.py;return}
+  alvo.th-=dx*.008;alvo.ph=Math.max(.25,Math.min(Math.PI/2,alvo.ph+dy*.006))});
+const fim=e=>ptr.delete(e.pointerId);cv.addEventListener('pointerup',fim);cv.addEventListener('pointercancel',fim);
+cv.addEventListener('wheel',e=>{e.preventDefault();alvo.z=Math.max(.6,Math.min(3,alvo.z*(e.deltaY<0?1.1:.9)))},{passive:false});
+requestAnimationFrame(desenhar);
+}
+</script>
+</body>
+</html>
