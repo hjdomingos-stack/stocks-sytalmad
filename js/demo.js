@@ -44,6 +44,8 @@ function dadosDemo(){
     A("CHAPA-3000X1500", "CHAPA ALUMÍNIO 3000X1500X2", "METAIS & CHAPAS", 7, 5, 88, "L-P2", ""),
     A("CX-GR", "CAIXA CARTÃO GRANDE", "EMBALAGENS LDA", 120, 50, .95, "L-P3", ""),
     A("CX-PE", "CAIXA CARTÃO PEQUENA", "EMBALAGENS LDA", 300, 100, .45, "L-P3", ""),
+    A("MOLA-INOX-20", "MOLA INOX 20MM (SACO 50)", "FIXAÇÕES NORTE", 12, 5, 4.2, "L-A3", "C7"),      // num tubo da A3 (A3.C7)
+    A("PERNO-M8X60", "PERNO ROSCADO M8X60 ZINCADO (SACO 25)", "FIXAÇÕES NORTE", 30, 10, 2.1, "L-A3", "B4"),
     A("ETIQ105X30", "ETIQUETAS TÉRMICAS 105X30 (ROLO 5000)", "EMBALAGENS LDA", 100, 20, 3.7, "", "")
   ];
   // layout real do armazém (js/layout-armazem.js); cópia para o modo demonstração poder mexer à vontade

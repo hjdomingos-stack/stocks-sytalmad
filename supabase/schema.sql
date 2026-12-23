@@ -22,6 +22,11 @@ create table if not exists public.armazem_elementos (
   cor           text,
   atualizado_em timestamptz not null default now()
 );
+-- stock = false: estante que não guarda stock (ex.: R1–R3, material das obras): não se lhe atribuem artigos.
+-- tubos: { "nivel": 2, "linhas": 5, "colunas": 13 } → nesse nível a estante tem tubos de arrumação; cada tubo
+--   é uma localização própria, guardada em artigos.nivel como letra da linha + nº da coluna (ex.: C7 → A3.C7).
+alter table public.armazem_elementos add column if not exists stock boolean not null default true;
+alter table public.armazem_elementos add column if not exists tubos jsonb;
 
 -- ---------------------------------------------------------------------
 --  Artigos (= folha STOCK, só as colunas que se escrevem à mão)
@@ -514,6 +519,22 @@ end $$;
 drop trigger if exists artigos_protege on public.artigos;
 create trigger artigos_protege before update on public.artigos
   for each row execute function public.artigos_protege();
+
+-- Artigos só em localizações de stock: uma estante com stock = false (R1–R3, obras) não recebe artigos.
+-- Vale para todos (também para o SQL Editor), para não ficar stock escondido numa estante das obras.
+create or replace function public.artigos_local_stock() returns trigger
+language plpgsql as $$
+begin
+  if new.localizacao_id is not null and (tg_op = 'INSERT' or new.localizacao_id is distinct from old.localizacao_id)
+     and exists (select 1 from public.armazem_elementos e where e.id = new.localizacao_id and not e.stock) then
+    raise exception 'A localização % não guarda stock (artigo %)',
+      (select codigo from public.armazem_elementos where id = new.localizacao_id), new.codigo using errcode = '23514';
+  end if;
+  return new;
+end $$;
+drop trigger if exists artigos_local_stock on public.artigos;
+create trigger artigos_local_stock before insert or update on public.artigos
+  for each row execute function public.artigos_local_stock();
 
 drop policy if exists custos_gestor on public.artigos_custos;
 create policy custos_gestor on public.artigos_custos for all to authenticated using (public.e_gestor()) with check (public.e_gestor());

@@ -224,6 +224,7 @@
     <div class="barra">
       <span class="grupo chips">
         <button class="chip on" data-eaba="artigos">Etiquetas dos artigos</button>
+        <button class="chip" data-eaba="tubos">Tubos da A3</button>
         <button class="chip" data-eaba="comandos">Folha de comandos</button>
       </span>
     </div>
@@ -248,6 +249,25 @@
         <button class="btn pri" id="b-imprimir"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir etiquetas</button>
       </div>
       <div class="etiquetas" id="e-prev"></div>
+    </div>
+    <!-- etiquetas dos tubos (A3.A1 … A3.E13); js/app.js, renderEtqTubos -->
+    <div class="e-aba" id="e-tubos" hidden>
+      <div class="explica">
+        <div><h2>Uma etiqueta por tubo</h2>
+          <p>Cola-se na boca de cada tubo. O código diz onde está: <b>A3.C7</b> = estante A3, linha <b>C</b> (de cima para baixo: A, B, C, D, E), coluna <b>7</b> (da esquerda para a direita: 1 a 13).</p>
+          <p class="muted">Picar a etiqueta de um tubo mostra no mapa o que lá está. Ao atribuir localizações, picar a etiqueta do tubo escolhe esse tubo e depois picam-se os artigos.</p></div>
+      </div>
+      <div class="barra">
+        <select class="input" id="t-formato">
+          <option value="a4">A4 · 3×8 (70×37 mm)</option>
+          <option value="z5025">Zebra · 50×25 mm</option>
+          <option value="z10050">Zebra · 100×50 mm</option>
+        </select>
+        <span class="esp"></span>
+        <b id="t-total"></b>
+        <button class="btn pri" id="b-imprimir-tubos"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir etiquetas dos tubos</button>
+      </div>
+      <div class="etiquetas" id="t-prev"></div>
     </div>
     <div class="e-aba" id="e-comandos" hidden>
       <div class="explica">
@@ -482,7 +502,7 @@
     <label class="campo-f so-novo"><span>Stock inicial</span><input id="ma-qi" inputmode="decimal" placeholder="0"></label>
     <label class="campo-f so-novo"><span>Data do stock inicial</span><input id="ma-di" type="date"></label>
     <label class="campo-f"><span>Localização</span><select id="ma-loc"></select></label>
-    <label class="campo-f"><span>Nível</span><input id="ma-niv" placeholder="ex.: 2"></label>
+    <label class="campo-f"><span>Nível</span><input id="ma-niv" placeholder="ex.: 2 (num tubo: C7)"></label>
     <label class="campo-f larg"><span>Observações</span><input id="ma-obs"></label>
     <label class="opcao"><input type="checkbox" id="ma-je"> Já encomendado</label>
     <label class="opcao so-edit"><input type="checkbox" id="ma-ativo"> Ativo (desmarque para tirar das listas sem apagar o histórico)</label>

@@ -44,9 +44,43 @@ function indexar(){
   CODIGOS = new Map((DB.codigos || []).map(x => [chave(x.cb), x]));
 }
 const artigoPorCodigo = c => DB.artigos.find(a => a.c === c) || (DB.inativos || []).find(a => a.c === c);
-const VERSAO_DEMO = 3;   // subir quando os dados/layout da demonstração mudam (os tablets recarregam-nos)
+const VERSAO_DEMO = 4;   // subir quando os dados/layout da demonstração mudam (os tablets recarregam-nos)
 Object.defineProperty(D, "gestor", { get: () => D.papel === "gestor" });
 const elemento = id => POR_ID.get(id);
+
+/* ---------------------------------------------------------------------
+   Localizações especiais do layout (js/layout-armazem.js; colunas stock e
+   tubos de armazem_elementos)
+   - guardaStock(e): falso nas estantes das obras (R1–R3): não recebem artigos
+     (a base de dados também recusa: trigger artigos_local_stock).
+   - Tubos: a A3 tem, no nível 2, 5 linhas × 13 colunas de tubos. Cada tubo é
+     uma localização: no artigo guarda-se nivel = "C7" (linha C, coluna 7) e
+     mostra-se "A3.C7". Linhas A, B, C… de cima para baixo; colunas 1, 2, 3…
+     da esquerda para a direita (como na régua colada na estante).
+   --------------------------------------------------------------------- */
+const LOCAL_TIPOS = ["estante", "palete", "zona"];                      // elementos onde podem estar artigos
+const guardaStock = e => !!e && LOCAL_TIPOS.includes(e.tipo) && e.stock !== false;
+const LETRAS_TUBO = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/* lista dos tubos de um elemento: [{ cod: "C7", linha: 2, col: 6 }, …], por linhas */
+function tubosDe(e){
+  const t = e && e.tubos; if (!t) return [];
+  const l = [];
+  for (let i = 0; i < t.linhas; i++) for (let j = 0; j < t.colunas; j++) l.push({ cod: LETRAS_TUBO[i] + (j + 1), linha: i, col: j });
+  return l;
+}
+/* o nível guardado no artigo é um tubo deste elemento? (ex.: "C7" na A3) */
+function eTubo(e, niv){
+  const t = e && e.tubos, m = t && /^([A-Z])(\d+)$/.exec(String(niv || "").toUpperCase());
+  return !!m && LETRAS_TUBO.indexOf(m[1]) < t.linhas && +m[2] >= 1 && +m[2] <= t.colunas;
+}
+/* "nível 2", "tubo C7" ou "" (para listas) */
+function textoNivel(e, niv){ return !niv ? "" : eTubo(e, niv) ? "tubo " + String(niv).toUpperCase() : "nível " + niv; }
+/* código lido numa etiqueta de tubo ("A3.C7") → { el, tubo } ou null */
+function tuboPorCodigo(k){
+  const m = /^(.+)\.([A-Z]\d+)$/.exec(k); if (!m) return null;
+  const el = LAYOUT.elementos.find(e => chave(e.codigo) === m[1] && e.tubos);
+  return el && eTubo(el, m[2]) ? { el, tubo: m[2] } : null;
+}
 
 /* Stock = valor do Excel/servidor no momento da última leitura + movimentos deste tablet
    que ainda não estavam incluídos nessa leitura. */
@@ -215,13 +249,15 @@ async function carregarServidor(){
 /* Atribuir / tirar a localização de um artigo: só gestores (a base de dados também recusa aos operadores) */
 function definirLocalizacao(a, elId, nivel){
   if (!D.gestor) throw new Error("Só um gestor pode atribuir localizações.");
+  if (elId && !guardaStock(elemento(elId))) throw new Error(`${elemento(elId)?.codigo || "Esta localização"} não guarda stock.`);
   a.loc = elId || null; a.niv = nivel || "";
   if (D.modo === "supabase"){ ART_PEND[a.c] = { localizacao_id: a.loc, nivel: a.niv || null }; agendarEnvio(300); }
   guardarLocal();
 }
 async function guardarLayout(){
-  const els = LAYOUT.elementos.map(({ id, codigo, tipo, rotulo, x, y, largura, profundidade, rotacao, niveis, cor }) =>
-    ({ id, codigo, tipo, rotulo: rotulo || null, x, y, largura, profundidade, rotacao: rotacao || 0, niveis: niveis || null, cor: cor || null }));
+  const els = LAYOUT.elementos.map(({ id, codigo, tipo, rotulo, x, y, largura, profundidade, rotacao, niveis, cor, stock, tubos }) =>
+    ({ id, codigo, tipo, rotulo: rotulo || null, x, y, largura, profundidade, rotacao: rotacao || 0, niveis: niveis || null, cor: cor || null,
+       stock: stock !== false, tubos: tubos || null }));
   const vistos = new Set(), dup = els.find(e => vistos.has(e.codigo) || !vistos.add(e.codigo));
   if (dup) throw new Error("Código repetido no mapa: " + dup.codigo);
   if (D.modo === "supabase"){

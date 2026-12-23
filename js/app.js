@@ -93,6 +93,8 @@ function lido(txt){
   const k = chave(txt);
   if ($("#m-assoc").classList.contains("on")) return lidoAssoc(k);
   if (k.startsWith("#")) return comando(k);
+  const tb = !INDICE.has(k) && tuboPorCodigo(k);             // etiqueta de um tubo (ex.: A3.C7): mostra-o no mapa (ou atribui a esse tubo)
+  if (tb){ if (vista !== "mapa") irPara("mapa"); return setTimeout(() => Mapa.lidoTubo(tb), vista === "mapa" ? 0 : 50); }
   const lista = INDICE.get(k);
   if (!lista){
     // Códigos do fornecedor (opção em Definições). Desligada: fica como antes, só as nossas etiquetas.
@@ -313,7 +315,8 @@ const ILUSTRACAO = `<svg class="ilustr" viewBox="0 0 300 220" aria-hidden="true"
   <path d="M236 150l30-62c4-8 14-10 20-4l8 8c5 5 4 13-2 17l-40 36 6 34c1 6-4 11-10 11h-8c-5 0-9-4-9-9z" fill="#2b2f35"/>
   <path d="M243 140l25-50" stroke="#f5c400" stroke-width="4" stroke-linecap="round"/>
 </svg>`;
-function textoLocal(a){ const e = a.loc && elemento(a.loc); return e ? e.codigo + (a.niv ? " · nível " + a.niv : "") : ""; }
+/* localização do artigo em texto: "G1 · nível 2", ou "A3.C7" se estiver num tubo (dados.js, eTubo) */
+function textoLocal(a){ const e = a.loc && elemento(a.loc); return !e ? "" : eTubo(e, a.niv) ? e.codigo + "." + a.niv.toUpperCase() : e.codigo + (a.niv ? " · nível " + a.niv : ""); }
 
 /* ---------------------------------------------------------------------
    Render · picar
@@ -355,7 +358,8 @@ function render(){
         ${!ent && !livre && saidaExcede(a.c, q) ? `<div class="alerta erro">Stock insuficiente: só há ${fmt(s)}. A saída não pode ser maior do que o stock. Corrija a quantidade (ou falta registar uma entrada).</div>` : ""}
         ${!ent && !livre && a.m && depois < a.m && depois >= 0 ? `<div class="alerta">Fica abaixo do mínimo (${fmt(a.m)}) e passa a ENCOMENDAR.</div>` : ""}
         <div class="buf" id="buf"></div>
-      </div>${temMapa ? `<div class="etq-mapa"><div class="l">Onde está</div>${Mapa.mini(a.loc)}</div>` : ""}</div>`;
+      </div>${temMapa ? `<div class="etq-mapa"><div class="l">Onde está</div>${Mapa.mini(a.loc)}
+        ${eTubo(temMapa, a.niv) ? `<div class="l">Tubo ${esc(loc)} · nível ${esc(temMapa.tubos.nivel)}</div>${Mapa.grelhaTubos(temMapa, { aceso: a.niv.toUpperCase() })}` : ""}</div>` : ""}</div>`;
   }
   const semQt = !pend || !(num(pend.qt) > 0);
   $("#b-ok").disabled = $("#b-ent").disabled = $("#b-sai").disabled = semQt;
@@ -503,8 +507,19 @@ const COMANDOS = [
 let eAba = "artigos";
 function mostrarEAba(a){
   eAba = a; $$("[data-eaba]").forEach(b => b.classList.toggle("on", b.dataset.eaba === a));
-  $("#e-artigos").hidden = a !== "artigos"; $("#e-comandos").hidden = a !== "comandos";
+  $("#e-artigos").hidden = a !== "artigos"; $("#e-comandos").hidden = a !== "comandos"; $("#e-tubos").hidden = a !== "tubos";
   if (a === "comandos") $("#cmd-prev").innerHTML = htmlComandos();
+  if (a === "tubos") renderEtqTubos();
+}
+/* Etiquetas dos tubos (A3: A3.A1 … A3.E13): uma por tubo, com o código de barras do tubo.
+   Picar a etiqueta mostra o tubo no mapa; ao atribuir localizações, escolhe esse tubo. */
+const elsComTubos = () => LAYOUT.elementos.filter(e => e.tubos).sort((x, y) => x.codigo.localeCompare(y.codigo, "pt", { numeric: true }));
+const etqTubos = () => elsComTubos().flatMap(e => tubosDe(e).map(t => ({ e, t })));
+const htmlEtqTubo = ({ e, t }) => `<div class="etq etq-tubo"><div class="ed">${esc(e.codigo)} · nível ${esc(e.tubos.nivel)} · linha ${t.cod[0]}, coluna ${t.cod.slice(1)}</div>${svgCodigo(e.codigo + "." + t.cod)}<div class="ec"><span class="el">${esc(e.codigo + "." + t.cod)}</span></div></div>`;
+function renderEtqTubos(){
+  const l = etqTubos();
+  $("#t-total").textContent = l.length + (l.length === 1 ? " etiqueta" : " etiquetas");
+  $("#t-prev").innerHTML = l.length ? l.map(htmlEtqTubo).join("") : `<div class="dica">Nenhuma estante do mapa tem tubos.</div>`;
 }
 function etiquetasFiltradas(){
   const f = $("#e-forn").value, l = $("#e-local").value;
@@ -522,7 +537,7 @@ function htmlComandos(){
 function renderEtiquetas(){
   const forn = [...new Set(DB.artigos.map(a => a.f).filter(Boolean))].sort(), sf = $("#e-forn").value, sl = $("#e-local").value;
   $("#e-forn").innerHTML = `<option value="">Todos os fornecedores</option>` + forn.map(f => `<option ${f === sf ? "selected" : ""}>${esc(f)}</option>`).join("");
-  const els = LAYOUT.elementos.filter(e => ["estante", "palete", "zona"].includes(e.tipo)).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt", { numeric: true }));
+  const els = LAYOUT.elementos.filter(guardaStock).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt", { numeric: true }));
   $("#e-local").innerHTML = `<option value="">Todas as localizações</option><option value="-" ${sl === "-" ? "selected" : ""}>Sem localização</option>` +
     els.map(e => `<option value="${e.id}" ${e.id === sl ? "selected" : ""}>${esc(e.codigo)}</option>`).join("");
   const l = etiquetasFiltradas();
@@ -532,7 +547,7 @@ function renderEtiquetas(){
   $("#e-prev").innerHTML = l.slice(0, 600).map(htmlEtq).join("");
   mostrarEAba(eAba);
 }
-function imprimir(modo){
+function imprimir(modo){      // modo: "comandos" (folha A4), "tubos" (etiquetas dos tubos) ou nada (etiquetas dos artigos)
   const css = modo === "comandos" ? `@page{size:A4;margin:12mm}.folha-cmd{box-shadow:none;width:auto;padding:0}` : {
     a4: `@page{size:A4;margin:0}#impressao{display:grid!important;grid-template-columns:repeat(3,70mm);grid-auto-rows:37.125mm}
          .etq{border:0;border-radius:0;aspect-ratio:auto;padding:3mm 4mm;break-inside:avoid}`,
@@ -540,11 +555,12 @@ function imprimir(modo){
          .etq .ed{font-size:7pt}.etq .ec{font-size:8pt}`,
     z10050: `@page{size:100mm 50mm;margin:0}.etq{width:100mm;height:50mm;border:0;border-radius:0;aspect-ratio:auto;padding:4mm 5mm;break-after:page}
          .etq .ed{font-size:12pt;max-height:2.4em}.etq .ec{font-size:14pt}.etq svg{height:50%}`
-  }[$("#e-formato").value];
-  if (modo !== "comandos" && !etiquetasFiltradas().length) return toast("Não há etiquetas para imprimir com estes filtros", true);
+  }[$(modo === "tubos" ? "#t-formato" : "#e-formato").value];
+  if (!modo && !etiquetasFiltradas().length) return toast("Não há etiquetas para imprimir com estes filtros", true);
+  if (modo === "tubos" && !etqTubos().length) return toast("Nenhuma estante do mapa tem tubos", true);
   let st = $("#css-pagina"); if (!st){ st = document.createElement("style"); st.id = "css-pagina"; document.head.append(st); }
   st.textContent = `@media print{${css}}`;
-  $("#impressao").innerHTML = modo === "comandos" ? `<div class="folha-cmd">${htmlComandos()}</div>` : htmlEtiquetas();
+  $("#impressao").innerHTML = modo === "comandos" ? `<div class="folha-cmd">${htmlComandos()}</div>` : modo === "tubos" ? etqTubos().map(htmlEtqTubo).join("") : htmlEtiquetas();
   setTimeout(() => window.print(), 100);
 }
 
@@ -666,6 +682,10 @@ document.addEventListener("click", async e => {
     else if (d.xcop) abrirCopiar(d.xcop);
     else if (d.vermapa){ const a = artigoPorCodigo(d.vermapa); irPara("mapa"); setTimeout(() => Mapa.lido(a), 50); }
     else if (d.novo) Mapa.novo(d.novo);
+    else if (d.tubo !== undefined && b.closest("#mapa-painel")){       // grelha dos tubos no mapa: escolher o tubo (atribuir) ou ver o que lá está
+      if (Mapa.atribuir) Mapa.atribuir.nivel = d.tubo || Mapa.atribuir.nivel; else Mapa.tuboSel = d.tubo && d.tubo !== Mapa.tuboSel ? d.tubo : null;
+      Mapa.painel();
+    }
     else if (d.tirar){            // tirar um artigo da estante (só gestores; definirLocalizacao verifica): pergunta antes, para um toque sem querer não apagar nada
       const a = artigoPorCodigo(d.tirar), onde = a && textoLocal(a);
       if (a && await pergunta(`Tirar ${a.c} (${a.d}) de ${onde}? O artigo fica sem localização no mapa.`, { sim: "Sim, tirar daqui", nao: "Não" })){
@@ -751,6 +771,7 @@ document.addEventListener("click", async e => {
       case "cp-2": copiarTexto(copiarLista.map(m => [dataPT(m.data), qtTxt(m.qt), m.ref, m.doc || "", m.obs, m.tipo].join("\t")).join("\r\n")); break;
       case "b-imprimir": imprimir(); break;
       case "b-imprimir-cmd": imprimir("comandos"); break;
+      case "b-imprimir-tubos": imprimir("tubos"); break;
       case "g-novo": abrirArtigo(null); break;
       case "g-forn-novo": abrirFornecedor(null); break;
       case "mf-guardar": await guardarFormForn(); break;
@@ -781,7 +802,8 @@ document.addEventListener("click", async e => {
       case "b-zoom-mais": { const s = $("#mapa-svg"); Mapa.zoom(1.3, s.clientWidth / 2, s.clientHeight / 2); break; }
       case "b-zoom-menos": { const s = $("#mapa-svg"); Mapa.zoom(1 / 1.3, s.clientWidth / 2, s.clientHeight / 2); break; }
       case "b-ajustar": Mapa.ajustar(); break;
-      case "b-at-ini": if (!D.gestor) break; { const el = elemento(Mapa.sel); Mapa.atribuir = { el: el.id, nivel: el.niveis ? "1" : "", ultimos: [] }; Mapa.achado = null; Mapa.painel(); break; }
+      case "b-at-ini": if (!D.gestor) break; { const el = elemento(Mapa.sel); if (!guardaStock(el)) break;
+        Mapa.atribuir = { el: el.id, nivel: el.niveis ? "1" : "", ultimos: [] }; Mapa.achado = null; Mapa.tuboSel = null; Mapa.painel(); break; }
       case "b-at-fim": Mapa.atribuir = null; Mapa.painel(); break;
       case "b-el-rodar": case "b-el-dup": case "b-el-apagar": Mapa.acao(b.id); break;
     }
@@ -789,8 +811,8 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.id === "at-nivel" && Mapa.atribuir) Mapa.atribuir.nivel = t.value;
-  else if (t.dataset.prop) Mapa.prop(t.dataset.prop, t.value);
+  if (t.id === "at-nivel" && Mapa.atribuir){ Mapa.atribuir.nivel = t.value === "tubos" ? "A1" : t.value; Mapa.painel(); }   // nível dos tubos: começa no A1, escolhe-se na grelha
+  else if (t.dataset.prop) Mapa.prop(t.dataset.prop, t.type === "checkbox" ? t.checked : t.value);
   else if (t.dataset.arm){ const v = num(t.value); if (v >= 5){ LAYOUT.armazem[t.dataset.arm] = v; Mapa.sujar(); Mapa.render(); } }
 });
 document.addEventListener("input", e => {

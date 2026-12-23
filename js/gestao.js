@@ -493,7 +493,7 @@ function abrirArtigo(a, codigoNovo = ""){
   v("#ma-d", a?.d); v("#ma-f", a?.f); v("#ma-u", a?.u); v("#ma-m", a?.m ? qtTxt(a.m) : ""); v("#ma-v", a?.v ? qtTxt(a.v) : "");
   v("#ma-qi", ""); v("#ma-di", hoje()); v("#ma-niv", a?.niv); v("#ma-obs", a?.obs);
   $("#ma-je").checked = !!a?.je; $("#ma-ativo").checked = !a || !(DB.inativos || []).includes(a);
-  const els = LAYOUT.elementos.filter(e => ["estante", "palete", "zona"].includes(e.tipo)).sort((x, y) => x.codigo.localeCompare(y.codigo, "pt", { numeric: true }));
+  const els = LAYOUT.elementos.filter(guardaStock).sort((x, y) => x.codigo.localeCompare(y.codigo, "pt", { numeric: true }));   // sem as estantes das obras
   $("#ma-loc").innerHTML = `<option value="">Sem localização</option>` + els.map(e => `<option value="${e.id}" ${a?.loc === e.id ? "selected" : ""}>${esc(e.codigo)}${e.rotulo ? " · " + esc(e.rotulo) : ""}</option>`).join("");
   $("#l-forn").innerHTML = [...new Set(DB.artigos.map(x => x.f).filter(Boolean))].sort().map(f => `<option value="${esc(f)}">`).join("");
   $("#ma-info").textContent = a ? `Stock inicial ${fmt(a.qi || 0)} em ${dataPT(a.di) || "—"} · ${a.ns || 0} saídas registadas · última ${dataPT(a.us) || "—"}` : "";
